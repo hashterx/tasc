@@ -16,9 +16,14 @@
 		Activity,
 		DoorOpen,
 		IdCard,
+		HelpCircle
 	} from '@lucide/svelte/icons';
 	import { goto } from '$app/navigation';
 	import type { PageProps } from './$types';
+	import { PageHeader } from '$lib/components/ui/page-header/PageHeader.svelte';
+	import { PageSection } from '$lib/components/ui/page-section/PageSection.svelte';
+	import { DataCard } from '$lib/components/ui/data-card/DataCard.svelte';
+	import { EmptyState } from '$lib/components/ui/empty-state/EmptyState.svelte';
 
 	const { data }: PageProps = $props();
 
@@ -30,7 +35,7 @@
 	function applyRange() {
 		const params = new URLSearchParams({
 			...(startDate ? { start: startDate } : {}),
-			...(endDate ? { end: endDate } : {}),
+			...(endDate ? { end: endDate } : {})
 		});
 		goto(`?${params.toString()}`, { invalidateAll: true, keepFocus: true, noScroll: true });
 	}
@@ -118,7 +123,7 @@
 			const stepX = 360 / Math.max(incidentsTrend.length - 1, 1);
 			const x = 30 + i * stepX;
 			const y = 30 + 160 - (d.count / maxTrend) * 140;
-			return { x, y, date: d.date, count: d.count, showLabel: d.showLabel };
+			return { x, y, date: d.label, count: d.count, showLabel: d.showLabel };
 		})
 	);
 
@@ -171,7 +176,7 @@
 			const stepX = 360 / Math.max(evolution.length - 1, 1);
 			const x = 30 + i * stepX;
 			const y = 30 + 160 - (d[series] / maxEvol) * 140;
-			return { x, y, date: d.date, count: d[series], showLabel: d.showLabel };
+			return { x, y, date: d.label, count: d[series], showLabel: d.showLabel };
 		});
 	}
 
@@ -185,19 +190,9 @@
 </script>
 
 <div class="min-h-screen bg-background text-foreground">
-	<div class="sticky top-0 z-20 border-b border-sidebar-border bg-background/80 backdrop-blur-sm">
-		<div class="p-4 md:p-6">
-			<div class="animate-slide-down flex items-center gap-3">
-				<div class="flex size-10 items-center justify-center rounded-xl bg-primary/10">
-					<School class="size-5 text-primary" />
-				</div>
-				<div>
-					<h1 class="text-xl font-bold tracking-tight">Tableau de bord</h1>
-					<p class="text-xs text-muted-foreground">Vue d'ensemble de l'établissement</p>
-				</div>
-			</div>
-		</div>
-	</div>
+	<PageHeader title="Tableau de bord" description="Vue d'ensemble de l'établissement" icon={School}>
+
+	</PageHeader>
 
 	<div class="p-4 md:p-6 space-y-6">
 		<div class="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-sidebar-border bg-muted/30 p-4">
@@ -244,175 +239,57 @@
 			</div>
 		</div>
 
-		<div class="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-4">
-			<Card class="animate-slide-up opacity-0 p-5 hover:shadow-md transition-shadow">
-				<div class="flex items-center gap-3">
-					<div class="flex size-12 items-center justify-center rounded-lg bg-blue-500/10">
-						<Users class="size-6 text-blue-500" />
-					</div>
-					<div>
-						<p class="text-2xl font-bold">{stats.eleves}</p>
-						<p class="text-xs text-muted-foreground">Élèves</p>
-					</div>
-				</div>
-			</Card>
+		<PageSection title="Indicateurs clés" padded>
+			<div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+				<DataCard value={stats.eleves} label="Élèves" icon={Users} color="blue" />
+				<DataCard value={stats.professeurs} label="Enseignants" icon={GraduationCap} color="emerald" />
+				<DataCard value={stats.classes} label="Classes" icon={School} color="amber" />
+				<DataCard value={stats.salles} label="Salles" icon={DoorOpen} color="cyan" />
+				<DataCard value={stats.operateurs} label="Opérateurs" icon={IdCard} color="violet" href="/operateur" />
+				<DataCard value={stats.incidents} label="Incidents" icon={Bell} color="purple" />
+				<DataCard value={additionalStats.totalAbsences ?? 0} label="Absences (période)" icon={UserX} color="red" />
+				<DataCard value={additionalStats.totalRetards ?? 0} label="Retards (période)" icon={Clock} color="amber" />
+				<DataCard value={additionalStats.avgNotesGeneral ?? 0} label="Moyenne générale (/20)" icon={BookOpen} color="blue" />
+				<DataCard value={additionalStats.unjustifiedAbsences ?? 0} label="Absences non justifiées" icon={AlertCircle} color="orange" />
+			</div>
+		</PageSection>
 
-			<Card class="animate-slide-up opacity-0 p-5 hover:shadow-md transition-shadow">
-				<div class="flex items-center gap-3">
-					<div class="flex size-12 items-center justify-center rounded-lg bg-emerald-500/10">
-						<GraduationCap class="size-6 text-emerald-500" />
-					</div>
-					<div>
-						<p class="text-2xl font-bold">{stats.professeurs}</p>
-						<p class="text-xs text-muted-foreground">Enseignants</p>
-					</div>
-				</div>
-			</Card>
-
-			<Card class="animate-slide-up opacity-0 p-5 hover:shadow-md transition-shadow">
-				<div class="flex items-center gap-3">
-					<div class="flex size-12 items-center justify-center rounded-lg bg-amber-500/10">
-						<School class="size-6 text-amber-500" />
-					</div>
-					<div>
-						<p class="text-2xl font-bold">{stats.classes}</p>
-						<p class="text-xs text-muted-foreground">Classes</p>
-					</div>
-				</div>
-			</Card>
-
-			<Card class="animate-slide-up opacity-0 p-5 hover:shadow-md transition-shadow">
-				<div class="flex items-center gap-3">
-					<div class="flex size-12 items-center justify-center rounded-lg bg-cyan-500/10">
-						<DoorOpen class="size-6 text-cyan-500" />
-					</div>
-					<div>
-						<p class="text-2xl font-bold">{stats.salles}</p>
-						<p class="text-xs text-muted-foreground">Salles</p>
-					</div>
-				</div>
-			</Card>
-
-			<Card class="animate-slide-up opacity-0 p-5 hover:shadow-md transition-shadow">
-				<a href="/operateur" class="flex items-center gap-3">
-					<div class="flex size-12 items-center justify-center rounded-lg bg-violet-500/10">
-						<IdCard class="size-6 text-violet-500" />
-					</div>
-					<div>
-						<p class="text-2xl font-bold">{stats.operateurs}</p>
-						<p class="text-xs text-muted-foreground">Opérateurs</p>
-					</div>
-				</a>
-			</Card>
-
-			<Card class="animate-slide-up opacity-0 p-5 hover:shadow-md transition-shadow">
-				<div class="flex items-center gap-3">
-					<div class="flex size-12 items-center justify-center rounded-lg bg-purple-500/10">
-						<Bell class="size-6 text-purple-500" />
-					</div>
-					<div>
-						<p class="text-2xl font-bold">{stats.incidents}</p>
-						<p class="text-xs text-muted-foreground">Incidents</p>
-					</div>
-				</div>
-			</Card>
-
-			<Card class="animate-slide-up opacity-0 p-5 hover:shadow-md transition-shadow">
-				<div class="flex items-center gap-3">
-					<div class="flex size-12 items-center justify-center rounded-lg bg-red-500/10">
-						<UserX class="size-6 text-red-500" />
-					</div>
-					<div>
-						<p class="text-2xl font-bold">{additionalStats.totalAbsences ?? 0}</p>
-						<p class="text-xs text-muted-foreground">Absences (période)</p>
-					</div>
-				</div>
-			</Card>
-
-			<Card class="animate-slide-up opacity-0 p-5 hover:shadow-md transition-shadow">
-				<div class="flex items-center gap-3">
-					<div class="flex size-12 items-center justify-center rounded-lg bg-amber-500/10">
-						<Clock class="size-6 text-amber-500" />
-					</div>
-					<div>
-						<p class="text-2xl font-bold">{additionalStats.totalRetards ?? 0}</p>
-						<p class="text-xs text-muted-foreground">Retards (période)</p>
-					</div>
-				</div>
-			</Card>
-
-			<Card class="animate-slide-up opacity-0 p-5 hover:shadow-md transition-shadow">
-				<div class="flex items-center gap-3">
-					<div class="flex size-12 items-center justify-center rounded-lg bg-blue-500/10">
-						<BookOpen class="size-6 text-blue-500" />
-					</div>
-					<div>
-						<p class="text-2xl font-bold">{additionalStats.avgNotesGeneral ?? 0}</p>
-						<p class="text-xs text-muted-foreground">Moyenne générale (/20)</p>
-					</div>
-				</div>
-			</Card>
-
-			<Card class="animate-slide-up opacity-0 p-5 transition-shadow hover:shadow-md">
-				<div class="flex items-center gap-3">
-					<div class="flex size-12 items-center justify-center rounded-lg bg-orange-500/10">
-						<AlertCircle class="size-6 text-orange-500" />
-					</div>
-					<div>
-						<p class="text-2xl font-bold">{additionalStats.unjustifiedAbsences ?? 0}</p>
-						<p class="text-xs text-muted-foreground">Absences non justifiées</p>
-					</div>
-				</div>
-			</Card>
-		</div>
-
-		<div class="grid grid-cols-1 gap-6">
-			<Card class="animate-slide-up opacity-0 p-5">
-				<div class="flex items-center gap-2 mb-4">
-					<BarChart3 class="size-5 text-primary" />
-					<h2 class="font-semibold">Élèves par classe</h2>
-				</div>
-				{#if classSizes.length === 0}
-					<p class="text-sm text-muted-foreground">Aucune donnée</p>
-				{:else}
-					<div class="h-[240px] w-full overflow-x-auto flex items-center justify-center">
-						<svg viewBox="0 0 500 260" class="h-full max-h-[210px] min-w-[320px]">
-							<text x="250" y="15" text-anchor="middle" class="fill-foreground text-sm font-semibold">
-								Nombre d'élèves par classe
+		<PageSection title="Élèves par classe" padded>
+			{#if classSizes.length === 0}
+				<EmptyState icon={GraduationCap} title="Aucune donnée" description="Aucune classe n'est configurée pour cette période." />
+			{:else}
+				<div class="h-[240px] w-full overflow-x-auto flex items-center justify-center">
+					<svg viewBox="0 0 500 260" class="h-full max-h-[210px] min-w-[320px]">
+						<text x="250" y="15" text-anchor="middle" class="fill-foreground text-sm font-semibold">
+							Nombre d'élèves par classe
+						</text>
+						{#each classBarData as { item, barHeight, x, y, barW, color } (item.className)}
+							<rect
+								x={x}
+								y={y}
+								width={barW}
+								height={barHeight}
+								fill={color}
+								rx="4"
+								opacity="0.8"
+								class="hover:opacity-100 transition-opacity"
+							/>
+							<text x={x + barW / 2} y={y - 8} text-anchor="middle" class="fill-foreground text-xs font-semibold">
+								{item.count}
 							</text>
-							{#each classBarData as { item, barHeight, x, y, barW, color } (item.className)}
-								<rect
-									x={x}
-									y={y}
-									width={barW}
-									height={barHeight}
-									fill={color}
-									rx="4"
-									opacity="0.8"
-									class="hover:opacity-100 transition-opacity"
-								/>
-								<text x={x + barW / 2} y={y - 8} text-anchor="middle" class="fill-foreground text-xs font-semibold">
-									{item.count}
-								</text>
-								<text x={x + barW / 2} y="220" text-anchor="middle" class="fill-muted-foreground text-xs">
-									{item.className}
-								</text>
-							{/each}
-						</svg>
-					</div>
-				{/if}
-			</Card>
-
-		</div>
+							<text x={x + barW / 2} y="220" text-anchor="middle" class="fill-muted-foreground text-xs">
+								{item.className}
+							</text>
+						{/each}
+					</svg>
+				</div>
+			{/if}
+		</PageSection>
 
 		<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-			<Card class="animate-slide-up opacity-0 p-5">
-				<div class="flex items-center gap-2 mb-4">
-					<AlertCircle class="size-5 text-primary" />
-					<h2 class="font-semibold">Incidents par type</h2>
-				</div>
+			<PageSection title="Incidents par type" padded>
 				{#if incidentsByType.length === 0}
-					<p class="text-sm text-muted-foreground">Aucun incident</p>
+					<EmptyState icon={AlertCircle} title="Aucun incident" description="Aucun incident n'a été enregistré sur cette période." />
 				{:else}
 					<div class="h-[240px] w-full overflow-x-auto flex items-center justify-center">
 						<svg viewBox="0 0 400 260" class="h-full max-h-[210px] min-w-[320px]">
@@ -440,15 +317,11 @@
 						</svg>
 					</div>
 				{/if}
-			</Card>
+			</PageSection>
 
-			<Card class="animate-slide-up opacity-0 p-5">
-				<div class="flex items-center gap-2 mb-4">
-					<TrendingUp class="size-5 text-primary" />
-					<h2 class="font-semibold">Tendance des incidents</h2>
-				</div>
+			<PageSection title="Tendance des incidents" padded>
 				{#if incidentsTrend.length === 0}
-					<p class="text-sm text-muted-foreground">Aucune donnée</p>
+					<EmptyState icon={TrendingUp} title="Aucune donnée" description="Aucune donnée de tendance n'est disponible." />
 				{:else}
 					<div class="h-[240px] w-full overflow-x-auto flex items-center justify-center">
 						<svg viewBox="0 0 400 260" class="h-full max-h-[210px] min-w-[320px]">
@@ -457,29 +330,25 @@
 							</text>
 							<path d={trendArea} fill="rgb(59 130 246 / 0.1)" stroke="none" />
 							<path d={trendPath} fill="none" stroke="rgb(59 130 246 / 0.8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-						{#each trendPoints as p, i (i)}
-							<circle cx={p.x} cy={p.y} r="4" fill="#3b82f6" stroke="white" stroke-width="2" />
-							<text x={p.x} y={p.y - 8} text-anchor="middle" class="fill-foreground text-[10px] font-semibold">{p.count}</text>
-							{#if p.showLabel}
-								<text x={p.x} y="235" text-anchor="middle" class="fill-muted-foreground text-xs">
-									{p.date}
-								</text>
-							{/if}
-						{/each}
+							{#each trendPoints as p, i (i)}
+								<circle cx={p.x} cy={p.y} r="4" fill="#3b82f6" stroke="white" stroke-width="2" />
+								<text x={p.x} y={p.y - 8} text-anchor="middle" class="fill-foreground text-[10px] font-semibold">{p.count}</text>
+								{#if p.showLabel}
+									<text x={p.x} y="235" text-anchor="middle" class="fill-muted-foreground text-xs">
+										{p.date}
+									</text>
+								{/if}
+							{/each}
 						</svg>
 					</div>
 				{/if}
-			</Card>
+			</PageSection>
 		</div>
 
 		<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-			<Card class="animate-slide-up opacity-0 p-5">
-				<div class="flex items-center gap-2 mb-4">
-					<Clock class="size-5 text-primary" />
-					<h2 class="font-semibold">Retards par classe</h2>
-				</div>
+			<PageSection title="Retards par classe" padded>
 				{#if delaysByClass.length === 0}
-					<p class="text-sm text-muted-foreground">Aucun retard enregistré</p>
+					<EmptyState icon={Clock} title="Aucun retard enregistré" description="Aucun retard n'a été signalé sur cette période." />
 				{:else}
 					<div class="h-[240px] w-full overflow-x-auto flex items-center justify-center">
 						<svg viewBox="0 0 400 260" class="h-full max-h-[210px] min-w-[320px]">
@@ -507,36 +376,28 @@
 						</svg>
 					</div>
 				{/if}
-			</Card>
+			</PageSection>
 
-			<Card class="animate-slide-up opacity-0 p-5">
-				<div class="flex items-center gap-2 mb-4">
-					<UserX class="size-5 text-primary" />
-					<h2 class="font-semibold">Absences (période)</h2>
-				</div>
-			<div class="h-[240px] w-full flex items-center justify-center">
-				<div class="text-center">
-					<p class="text-5xl font-bold text-red-500">{teacherAbsences}</p>
-					<p class="text-sm text-muted-foreground mt-2">
-						{teacherAbsences === 1 ? 'absence enregistrée' : 'absences enregistrées'}
-					</p>
-					<div class="mt-4 flex items-center justify-center gap-2">
-						<div class="h-2 w-2 rounded-full bg-red-500"></div>
-						<span class="text-xs text-muted-foreground">du {data.rangeStart} au {data.rangeEnd}</span>
+			<PageSection title="Absences (période)" padded>
+				<div class="h-[240px] w-full flex items-center justify-center">
+					<div class="text-center">
+						<p class="text-5xl font-bold text-red-500">{teacherAbsences}</p>
+						<p class="text-sm text-muted-foreground mt-2">
+							{teacherAbsences === 1 ? 'absence enregistrée' : 'absences enregistrées'}
+						</p>
+						<div class="mt-4 flex items-center justify-center gap-2">
+							<div class="h-2 w-2 rounded-full bg-red-500"></div>
+							<span class="text-xs text-muted-foreground">du {data.rangeStart} au {data.rangeEnd}</span>
+						</div>
 					</div>
 				</div>
-			</div>
-			</Card>
+			</PageSection>
 		</div>
 
 		<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-			<Card class="animate-slide-up opacity-0 p-5">
-				<div class="flex items-center gap-2 mb-4">
-					<PieChart class="size-5 text-primary" />
-					<h2 class="font-semibold">Répartition des absences</h2>
-				</div>
+			<PageSection title="Répartition des absences" padded>
 				{#if absenceJustification.length === 0}
-					<p class="text-sm text-muted-foreground">Aucune donnée</p>
+					<EmptyState icon={AlertCircle} title="Aucune donnée" description="Aucune absence n'est enregistrée." />
 				{:else}
 					{@const total = absenceJustification.reduce((sum, d) => sum + d.count, 0)}
 					{@const radius = 70}
@@ -582,15 +443,11 @@
 						</div>
 					</div>
 				{/if}
-			</Card>
+			</PageSection>
 
-			<Card class="animate-slide-up opacity-0 p-5">
-				<div class="flex items-center gap-2 mb-4">
-					<BarChart3 class="size-5 text-primary" />
-					<h2 class="font-semibold">Distribution des notes</h2>
-				</div>
+			<PageSection title="Distribution des notes" padded>
 				{#if notesDistribution.length === 0}
-					<p class="text-sm text-muted-foreground">Aucune donnée</p>
+					<EmptyState icon={BookOpen} title="Aucune donnée" description="Aucune note n'est enregistrée." />
 				{:else}
 					<div class="h-[240px] w-full overflow-x-auto flex items-center justify-center">
 						<svg viewBox="0 0 400 260" class="h-full max-h-[210px] min-w-[320px]">
@@ -605,15 +462,11 @@
 						</svg>
 					</div>
 				{/if}
-			</Card>
+			</PageSection>
 
-			<Card class="animate-slide-up opacity-0 p-5">
-				<div class="flex items-center gap-2 mb-4">
-					<BookOpen class="size-5 text-primary" />
-					<h2 class="font-semibold">Notes moyennes par classe</h2>
-				</div>
+			<PageSection title="Notes moyennes par classe" padded>
 				{#if avgNotesByClass.length === 0}
-					<p class="text-sm text-muted-foreground">Aucune note</p>
+					<EmptyState icon={BookOpen} title="Aucune note" description="Aucune note n'est enregistrée par classe." />
 				{:else}
 					<div class="h-[240px] w-full overflow-x-auto flex items-center justify-center">
 						<svg viewBox="0 0 500 260" class="h-full max-h-[210px] min-w-[320px]">
@@ -628,17 +481,13 @@
 						</svg>
 					</div>
 				{/if}
-			</Card>
+			</PageSection>
 		</div>
 
 		<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-			<Card class="animate-slide-up opacity-0 p-5">
-				<div class="flex items-center gap-2 mb-4">
-					<AlertCircle class="size-5 text-primary" />
-					<h2 class="font-semibold">Incidents par classe</h2>
-				</div>
+			<PageSection title="Incidents par classe" padded>
 				{#if incidentsByClass.length === 0}
-					<p class="text-sm text-muted-foreground">Aucun incident</p>
+					<EmptyState icon={AlertCircle} title="Aucun incident" description="Aucun incident n'est enregistré par classe." />
 				{:else}
 					<div class="h-[240px] w-full overflow-x-auto flex items-center justify-center">
 						<svg viewBox="0 0 500 260" class="h-full max-h-[210px] min-w-[320px]">
@@ -653,15 +502,11 @@
 						</svg>
 					</div>
 				{/if}
-			</Card>
+			</PageSection>
 
-			<Card class="animate-slide-up opacity-0 p-5">
-				<div class="flex items-center gap-2 mb-4">
-					<TrendingUp class="size-5 text-primary" />
-					<h2 class="font-semibold">Évolution absences & retards</h2>
-				</div>
+			<PageSection title="Évolution absences & retards" padded>
 				{#if evolution.length === 0}
-					<p class="text-sm text-muted-foreground">Aucune donnée</p>
+					<EmptyState icon={TrendingUp} title="Aucune donnée" description="Aucune donnée d'évolution n'est disponible." />
 				{:else}
 					<div class="h-[240px] w-full overflow-x-auto flex items-center justify-center">
 						<svg viewBox="0 0 400 260" class="h-full max-h-[210px] min-w-[320px]">
@@ -671,21 +516,21 @@
 							<path d={incPath} fill="none" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.6" />
 							<path d={absPath} fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
 							<path d={retPath} fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-						{#each absLine as p, i (i)}
-							<circle cx={p.x} cy={p.y} r="3" fill="#ef4444" stroke="white" stroke-width="1.5" />
-							<text x={p.x} y={p.y - 8} text-anchor="middle" class="fill-red-500 text-[10px] font-semibold">{p.count}</text>
-							{#if p.showLabel}
-								<text x={p.x} y="235" text-anchor="middle" class="fill-muted-foreground text-xs">{p.date}</text>
-							{/if}
-						{/each}
-						{#each retLine as p, i (i)}
-							<circle cx={p.x} cy={p.y} r="3" fill="#f59e0b" stroke="white" stroke-width="1.5" />
-							<text x={p.x} y={p.y - 8} text-anchor="middle" class="fill-amber-500 text-[10px] font-semibold">{p.count}</text>
-						{/each}
-						{#each incLine as p, i (i)}
-							<circle cx={p.x} cy={p.y} r="3" fill="#3b82f6" stroke="white" stroke-width="1.5" opacity="0.6" />
-							<text x={p.x} y={p.y - 8} text-anchor="middle" class="fill-blue-500 text-[10px] font-semibold opacity-0.6">{p.count}</text>
-						{/each}
+							{#each absLine as p, i (i)}
+								<circle cx={p.x} cy={p.y} r="3" fill="#ef4444" stroke="white" stroke-width="1.5" />
+								<text x={p.x} y={p.y - 8} text-anchor="middle" class="fill-red-500 text-[10px] font-semibold">{p.count}</text>
+								{#if p.showLabel}
+									<text x={p.x} y="235" text-anchor="middle" class="fill-muted-foreground text-xs">{p.date}</text>
+								{/if}
+							{/each}
+							{#each retLine as p, i (i)}
+								<circle cx={p.x} cy={p.y} r="3" fill="#f59e0b" stroke="white" stroke-width="1.5" />
+								<text x={p.x} y={p.y - 8} text-anchor="middle" class="fill-amber-500 text-[10px] font-semibold">{p.count}</text>
+							{/each}
+							{#each incLine as p, i (i)}
+								<circle cx={p.x} cy={p.y} r="3" fill="#3b82f6" stroke="white" stroke-width="1.5" opacity="0.6" />
+								<text x={p.x} y={p.y - 8} text-anchor="middle" class="fill-blue-500 text-[10px] font-semibold opacity-0.6">{p.count}</text>
+							{/each}
 						</svg>
 					</div>
 					<div class="mt-2 flex flex-wrap items-center justify-center gap-4 text-xs text-muted-foreground">
@@ -694,17 +539,13 @@
 						<span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-blue-500"></span>Incidents</span>
 					</div>
 				{/if}
-			</Card>
+			</PageSection>
 		</div>
 
 		<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-			<Card class="animate-slide-up opacity-0 p-5">
-				<div class="flex items-center gap-2 mb-4">
-					<IdCard class="size-5 text-primary" />
-					<h2 class="font-semibold">Pointages par opérateur</h2>
-				</div>
+			<PageSection title="Pointages par opérateur" padded>
 				{#if pointagesByOperateur.length === 0}
-					<p class="text-sm text-muted-foreground">Aucun pointage enregistré sur la période</p>
+					<EmptyState icon={IdCard} title="Aucun pointage enregistré sur la période" description="Aucun pointage d'opérateur n'est disponible." />
 				{:else}
 					<div class="h-[240px] w-full overflow-x-auto flex items-center justify-center">
 						<svg viewBox="0 0 500 260" class="h-full max-h-[210px] min-w-[320px]">
@@ -732,13 +573,9 @@
 						</svg>
 					</div>
 				{/if}
-			</Card>
+			</PageSection>
 
-			<Card class="animate-slide-up opacity-0 p-5">
-				<div class="flex items-center gap-2 mb-4">
-					<IdCard class="size-5 text-primary" />
-					<h2 class="font-semibold">Activité des opérateurs</h2>
-				</div>
+			<PageSection title="Activité des opérateurs" padded>
 				<div class="h-[240px] w-full flex items-center justify-center">
 					<div class="text-center">
 						<p class="text-5xl font-bold text-violet-500">{totalPointagesOperateur}</p>
@@ -754,17 +591,13 @@
 						</div>
 					</div>
 				</div>
-			</Card>
+			</PageSection>
 		</div>
 
 		<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-			<Card class="animate-slide-up opacity-0 p-5">
-				<div class="flex items-center gap-2 mb-4">
-					<Activity class="size-5 text-primary" />
-					<h2 class="font-semibold">Incidents récents</h2>
-				</div>
+			<PageSection title="Incidents récents" padded>
 				{#if stats.recentIncidents.length === 0}
-					<p class="text-sm text-muted-foreground">Aucun incident récent</p>
+					<EmptyState icon={Activity} title="Aucun incident récent" description="Aucun incident n'a été signalé récemment." />
 				{:else}
 					<div class="space-y-3 max-h-80 overflow-y-auto">
 						{#each stats.recentIncidents as incident (incident.id)}
@@ -782,15 +615,11 @@
 						{/each}
 					</div>
 				{/if}
-			</Card>
+			</PageSection>
 
-			<Card class="animate-slide-up opacity-0 p-5">
-				<div class="flex items-center gap-2 mb-4">
-					<Bell class="size-5 text-primary" />
-					<h2 class="font-semibold">Notifications</h2>
-				</div>
+			<PageSection title="Notifications" padded>
 				{#if stats.recentNotifications.length === 0}
-					<p class="text-sm text-muted-foreground">Aucune notification</p>
+					<EmptyState icon={Bell} title="Aucune notification" description="Aucune notification récente." />
 				{:else}
 					<div class="space-y-3 max-h-80 overflow-y-auto">
 						{#each stats.recentNotifications as notif (notif.id)}
@@ -807,7 +636,7 @@
 						{/each}
 					</div>
 				{/if}
-			</Card>
+			</PageSection>
 		</div>
 	</div>
 </div>
