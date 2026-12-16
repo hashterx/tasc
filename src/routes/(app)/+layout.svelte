@@ -6,7 +6,6 @@
 	import * as Sidebar from '$lib/components/ui/sidebar';
 	import Profil from '$lib/components/user/Profil.svelte';
 	import LoadingBar from '$lib/components/ui/loading-bar/loading-bar.svelte';
-	import PageLoader from '$lib/components/ui/page-loader/page-loader.svelte';
 	import YearSwitcher from '$lib/components/YearSwitcher.svelte';
 	import { loadingForm } from '$lib/actions/loadingForm';
 	import { onMount } from 'svelte';
@@ -120,7 +119,6 @@
 
 <Sidebar.Provider>
 	<LoadingBar />
-	<PageLoader />
 	<div class="app-shell flex h-screen w-full overflow-hidden">
 		<Sidebar.Root collapsible="offcanvas">
 			<Sidebar.Header class="p-5">
