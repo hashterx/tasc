@@ -20,10 +20,10 @@
 	} from '@lucide/svelte/icons';
 	import { goto } from '$app/navigation';
 	import type { PageProps } from './$types';
-	import { PageHeader } from '$lib/components/ui/page-header/PageHeader.svelte';
-	import { PageSection } from '$lib/components/ui/page-section/PageSection.svelte';
-	import { DataCard } from '$lib/components/ui/data-card/DataCard.svelte';
-	import { EmptyState } from '$lib/components/ui/empty-state/EmptyState.svelte';
+	import { PageHeader } from '$lib/components/ui/page-header';
+	import { PageSection } from '$lib/components/ui/page-section';
+	import { DataCard } from '$lib/components/ui/data-card';
+	import { EmptyState } from '$lib/components/ui/empty-state';
 
 	const { data }: PageProps = $props();
 

@@ -1,3 +1,7 @@
+<script lang="ts" module>
+	export {};
+</script>
+
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 

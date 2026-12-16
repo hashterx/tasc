@@ -1,3 +1,7 @@
+<script lang="ts" module>
+	export {};
+</script>
+
 <script lang="ts">
 	let { title, icon, class: className = '', padded = true, children }: { title?: string; icon?: any; class?: string; padded?: boolean; children?: any } = $props();
 </script>

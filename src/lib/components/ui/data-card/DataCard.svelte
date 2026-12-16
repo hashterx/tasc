@@ -1,3 +1,7 @@
+<script lang="ts" module>
+	export {};
+</script>
+
 <script lang="ts">
 	import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '$lib/components/ui/card';
 
@@ -26,29 +30,19 @@
 	};
 </script>
 
-{#if href}
-	<a href={href} class={className}>
-{:else}
-	<article class={className}>
-{/if}
-		<Card class="p-5 hover:shadow-md transition-shadow border border-sidebar-border">
-			<CardHeader class="flex flex-row items-center justify-between space-y-0 pb-2">
-				<CardTitle class="text-sm font-medium text-muted-foreground">{label}</CardTitle>
-				{#if icon}
-					<div class="flex size-9 items-center justify-center rounded-lg {bgClasses[color]}>
-						<svelte:component this={icon} class="size-5 {textClasses[color]}" />
-					</div>
-				{/if}
-			</CardHeader>
-			<CardContent>
-				<div class="flex items-baseline gap-2">
-					<span class="text-2xl font-bold">{value}</span>
-				</div>
-				{@render children?.()}
-			</CardContent>
-		</Card>
-{#if href}
-	</a>
-{:else}
-	</article>
-{/if}
+<Card class={`p-5 hover:shadow-md transition-shadow border border-sidebar-border ${className}`}>
+	<CardHeader class="flex flex-row items-center justify-between space-y-0 pb-2">
+		<CardTitle class="text-sm font-medium text-muted-foreground">{label}</CardTitle>
+		{#if icon}
+				<div class="flex size-9 items-center justify-center rounded-lg {bgClasses[color]}">
+				<svelte:component this={icon} class="size-5 {textClasses[color]}" />
+			</div>
+		{/if}
+	</CardHeader>
+	<CardContent>
+		<div class="flex items-baseline gap-2">
+			<span class="text-2xl font-bold">{value}</span>
+		</div>
+		{@render children?.()}
+	</CardContent>
+</Card>

@@ -1,3 +1,7 @@
+<script lang="ts" module>
+	export {};
+</script>
+
 <script lang="ts">
 	import * as Separator from '$lib/components/ui/separator';
 
