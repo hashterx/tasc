@@ -2,13 +2,17 @@
  * Import d'élèves depuis un tableur (CSV / XLSX).
  *
  * Le fichier est lu par `tableur.ts` (aucune dépendance externe), puis :
- *  1. les en-têtes sont reconnus malgré les accents, majuscules et variantes
- *     (« Date de naissance », « DDN », « Classe »…) ;
- *  2. chaque ligne est normalisée (dates, sexe, situation, téléphones) ;
- *  3. les champs absents reçoivent une valeur vide ou la valeur par défaut
+ *  1. toutes les feuilles du classeur sont parcourues ;
+ *  2. les en-têtes sont reconnus malgré les accents, majuscules, espaces et
+ *     variantes (« N° MATRICULE », « DDN », « CONTACT »…) ; les colonnes
+ *     propres au fichier administratif qui n'existent pas en base (profession,
+ *     école d'origine, observations…) sont ignorées sans erreur ;
+ *  3. chaque ligne est normalisée (dates, sexe, situation, téléphones) ;
+ *  4. les champs absents reçoivent une valeur vide ou la valeur par défaut
  *     imposée par le schéma Prisma (email unique, téléphone, date de
- *     naissance et domicile obligatoires) ;
- *  4. l'élève est créé via `createEleve` puis rattaché à sa classe.
+ *     naissance) ;
+ *  5. la classe est retrouvée (ou créée automatiquement si l'option est
+ *     activée) puis l'élève est créé via `createEleve` et rattaché.
  *
  * Le résultat détaille les créations, les mises à jour, les doublons ignorés,
  * les avertissements (valeurs par défaut appliquées) et les erreurs par ligne.
@@ -16,7 +20,7 @@
 
 import type { SituationEleve } from '@prisma/client';
 import { addEleveToClasse, createEleve, nextIm, prisma } from './prisma';
-import type { Tableur } from './tableur';
+import type { FeuilleTableur, Tableur } from './tableur';
 import { formatClasseNom } from '$lib/utils';
 
 /* ------------------------------------------------------------------ */
@@ -71,14 +75,23 @@ export const COLONNES: DefinitionColonne[] = [
 		champ: 'im',
 		entete: 'IM',
 		exemple: '1001',
-		synonymes: ['im', 'matricule eleve', 'numero eleve', 'numero inscription', 'no']
+		synonymes: [
+			'im',
+			'matricule',
+			'matricule eleve',
+			'numero matricule',
+			'n matricule',
+			'no matricule',
+			'numero eleve',
+			'numero inscription'
+		]
 	},
 	{
 		champ: 'nom',
 		entete: 'Nom',
 		exemple: 'RAKOTO',
 		obligatoire: true,
-		synonymes: ['nom', 'nom de famille', 'nom eleve', 'nom et prenom']
+		synonymes: ['nom', 'noms', 'nom de famille', 'nom eleve', 'nom et prenom']
 	},
 	{
 		champ: 'prenom',
@@ -134,7 +147,7 @@ export const COLONNES: DefinitionColonne[] = [
 		champ: 'telephone',
 		entete: 'Telephone',
 		exemple: '0341234567',
-		synonymes: ['telephone', 'tel', 'telephone eleve', 'contact', 'mobile']
+		synonymes: ['telephone', 'tel', 'telephone eleve', 'contact eleve', 'mobile']
 	},
 	{
 		champ: 'email',
@@ -147,7 +160,14 @@ export const COLONNES: DefinitionColonne[] = [
 		entete: 'Domicile',
 		exemple: 'Lot II M 12 Bis',
 		obligatoire: true,
-		synonymes: ['domicile', 'adresse', 'adresse complete']
+		synonymes: [
+			'domicile',
+			'adresse',
+			'adresse complete',
+			'adresse de l eleve',
+			'adresse eleve',
+			'adresse du eleve'
+		]
 	},
 	{
 		champ: 'fokontany',
@@ -185,7 +205,7 @@ export const COLONNES: DefinitionColonne[] = [
 		champ: 'nomPere',
 		entete: 'Nom du pere',
 		exemple: 'RAKOTO',
-		synonymes: ['nom du pere', 'nom pere', 'pere']
+		synonymes: ['nom du pere', 'nom pere', 'pere', 'nom du parent']
 	},
 	{
 		champ: 'prenomPere',
@@ -197,7 +217,14 @@ export const COLONNES: DefinitionColonne[] = [
 		champ: 'telephonePere',
 		entete: 'Telephone du pere',
 		exemple: '0340000000',
-		synonymes: ['telephone du pere', 'tel pere', 'telephone pere']
+		synonymes: [
+			'telephone du pere',
+			'tel pere',
+			'telephone pere',
+			'contact',
+			'contact pere',
+			'contact du pere'
+		]
 	},
 	{
 		champ: 'nomMere',
@@ -215,7 +242,15 @@ export const COLONNES: DefinitionColonne[] = [
 		champ: 'telephoneMere',
 		entete: 'Telephone de la mere',
 		exemple: '0330000000',
-		synonymes: ['telephone de la mere', 'tel mere', 'telephone mere']
+		synonymes: [
+			'telephone de la mere',
+			'tel mere',
+			'telephone mere',
+			'contact2',
+			'contact 2',
+			'contact mere',
+			'contact de la mere'
+		]
 	},
 	{
 		champ: 'nomTuteur',
@@ -233,7 +268,15 @@ export const COLONNES: DefinitionColonne[] = [
 		champ: 'telephoneTuteur',
 		entete: 'Telephone du tuteur',
 		exemple: '',
-		synonymes: ['telephone du tuteur', 'tel tuteur', 'telephone tuteur']
+		synonymes: [
+			'telephone du tuteur',
+			'tel tuteur',
+			'telephone tuteur',
+			'contact3',
+			'contact 3',
+			'contact tuteur',
+			'contact du tuteur'
+		]
 	},
 	{
 		champ: 'situation',
@@ -253,6 +296,44 @@ export const ENTETES_MODELE = COLONNES.map((c) => c.entete);
 
 /** Ligne d'exemple du modèle téléchargeable. */
 export const LIGNE_EXEMPLE = COLONNES.map((c) => c.exemple);
+
+/**
+ * Colonnes utilisées seulement en repli quand la colonne principale est
+ * absente du fichier (« Adresse des parents » → domicile).
+ */
+const COLONNES_SECONDAIRES: { champ: ChampImport; synonymes: string[] }[] = [
+	{ champ: 'domicile', synonymes: ['adresse des parents', 'adresse parentale'] }
+];
+
+/**
+ * Colonnes du fichier administratif sans équivalent en base : reconnues et
+ * ignorées proprement (listées dans le résumé au lieu d'être « inconnues »).
+ */
+const COLONNES_IGNOREES = [
+	'n ordre',
+	'numero ordre',
+	'no ordre',
+	'profession',
+	'profession2',
+	'profession 2',
+	'proffession',
+	'profession du pere',
+	'profession de la mere',
+	'profession du tuteur',
+	'n nombre de collateraux',
+	'nombre de collateraux',
+	'nombre de collateraux',
+	'ecole d origine',
+	'ecole origine',
+	'etat de sante',
+	'difficulte sur le trajet',
+	'type d handicap',
+	'type handicap',
+	'observation',
+	'observations',
+	'adresse du tuteur',
+	'adresse des parents'
+];
 
 /* Valeurs par défaut imposées par le schéma. */
 export const DEFAUT_DATE_NAISSANCE = '2010-01-01';
@@ -308,32 +389,66 @@ for (const colonne of COLONNES) {
 	}
 }
 
+const SYNONYMES_SECONDAIRES = new Map<string, ChampImport>();
+for (const colonne of COLONNES_SECONDAIRES) {
+	for (const synonyme of colonne.synonymes) {
+		SYNONYMES_SECONDAIRES.set(normaliserTexte(synonyme), colonne.champ);
+	}
+}
+
+const IGNOREES = new Set(COLONNES_IGNOREES.map((s) => normaliserTexte(s)));
+
 export type ColonnesDetectees = {
 	/** Index de colonne pour chaque champ reconnu. */
 	index: Partial<Record<ChampImport, number>>;
 	/** En-têtes du fichier qui n'ont pas pu être associés. */
 	inconnues: string[];
+	/** En-têtes connus mais sans champ en base (profession, observation…). */
+	ignorees: string[];
 	/** Champs absents du fichier. */
 	manquants: ChampImport[];
 };
 
 export function analyserEntetes(entetes: string[]): ColonnesDetectees {
 	const index: Partial<Record<ChampImport, number>> = {};
+	const secondaires: { champ: ChampImport; position: number; entete: string }[] = [];
 	const inconnues: string[] = [];
+	const ignorees: string[] = [];
 
 	entetes.forEach((entete, position) => {
-		const cle = normaliserTexte(entete);
+		const brut = (entete ?? '').trim();
+		if (!brut) return;
+		const cle = normaliserTexte(brut);
 		if (!cle) return;
+
 		const champ = SYNONYMES.get(cle);
-		if (!champ) {
-			inconnues.push(entete);
+		if (champ) {
+			if (index[champ] === undefined) index[champ] = position;
 			return;
 		}
-		if (index[champ] === undefined) index[champ] = position;
+
+		const secondaire = SYNONYMES_SECONDAIRES.get(cle);
+		if (secondaire) {
+			secondaires.push({ champ: secondaire, position, entete: brut });
+			return;
+		}
+
+		if (IGNOREES.has(cle)) {
+			ignorees.push(brut);
+			return;
+		}
+
+		inconnues.push(brut);
 	});
 
+	// Les colonnes secondaires ne servent que si la colonne principale manque.
+	for (const secondaire of secondaires) {
+		if (index[secondaire.champ] === undefined) index[secondaire.champ] = secondaire.position;
+		else ignorees.push(secondaire.entete);
+	}
+
 	const manquants = COLONNES.filter((c) => index[c.champ] === undefined).map((c) => c.champ);
-	return { index, inconnues, manquants };
+	return { index, inconnues, ignorees, manquants };
 }
 
 /* ------------------------------------------------------------------ */
@@ -349,8 +464,29 @@ function dateDepuisSerie(serie: number): Date | null {
 	return Number.isNaN(date.getTime()) ? null : date;
 }
 
+function creerDate(annee: number, mois: number, jour: number): Date | null {
+	if (mois < 1 || mois > 12 || jour < 1 || jour > 31) return null;
+	if (annee < 1900 || annee > 2100) return null;
+	const date = new Date(Date.UTC(annee, mois - 1, jour));
+	if (Number.isNaN(date.getTime())) return null;
+	if (date.getUTCMonth() !== mois - 1 || date.getUTCDate() !== jour) return null;
+	return date;
+}
+
+function dateDepuisTroisNombres(jour: number, mois: number, annee: number): Date | null {
+	let a = annee;
+	if (a < 100) a += a > 40 ? 1900 : 2000;
+	return creerDate(a, mois, jour);
+}
+
+/**
+ * Analyse une date saisie sous n'importe quelle forme courante : série Excel,
+ * AAAA-MM-JJ, JJ/MM/AAAA, JJ-MM-AA, date collée sans séparateur (`12052010`)
+ * ou avec une coquille de séparateur (`05/0702011`, `19/02//2006`,
+ * `14/09+/2008`). Renvoie `null` si la date est réellement illisible.
+ */
 export function parserDate(valeur: string): Date | null {
-	const texte = vider(valeur).replace(/^(\d{1,2})[h:]\d{0,2}$/, '');
+	let texte = vider(valeur);
 	if (!texte) return null;
 
 	// Numéro de série Excel (ex. 40179).
@@ -359,47 +495,88 @@ export function parserDate(valeur: string): Date | null {
 		if (date) return date;
 	}
 
+	// On ne garde que chiffres et séparateurs, puis on uniformise en « / ».
+	texte = texte
+		.normalize('NFD')
+		.replace(/[\u0300-\u036f]/g, '')
+		.replace(/[^0-9/.\s-]/g, '')
+		.replace(/\s+/g, '')
+		.replace(/[.-]/g, '/')
+		.replace(/\/+/g, '/')
+		.replace(/^\/+|\/+$/g, '');
+	if (!texte) return null;
+
+	// Date compacte à 8 chiffres JJMMAAAA.
+	if (/^\d{8}$/.test(texte)) {
+		return dateDepuisTroisNombres(
+			Number(texte.slice(0, 2)),
+			Number(texte.slice(2, 4)),
+			Number(texte.slice(4, 8))
+		);
+	}
+
+	const parties = texte.split('/').filter(Boolean);
+	if (parties.length < 2 || parties.length > 3) return null;
+
 	// AAAA-MM-JJ (format ISO accepté par <input type="date">).
-	let m = texte.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
-	if (m) {
-		const [, a, mois, jour] = m;
-		return creerDate(Number(a), Number(mois), Number(jour));
+	if (parties.length === 3 && parties[0].length === 4) {
+		return creerDate(Number(parties[0]), Number(parties[1]), Number(parties[2]));
 	}
 
-	// JJ/MM/AAAA ou JJ-MM-AA.
-	m = texte.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/);
-	if (m) {
-		const [, jour, mois, annee] = m;
-		let a = Number(annee);
-		if (a < 100) a += a > 40 ? 1900 : 2000;
-		return creerDate(a, Number(mois), Number(jour));
+	if (parties.length === 2) {
+		// JJ/MMAAAA collé : « 05/0702011 » ou « 05/07/2011 » déjà découpé.
+		const [jour, reste] = parties;
+		if (reste.length >= 5) {
+			return dateDepuisTroisNombres(
+				Number(jour),
+				Number(reste.slice(0, 2)),
+				Number(reste.slice(2))
+			);
+		}
+		return null;
 	}
 
-	return null;
-}
-
-function creerDate(annee: number, mois: number, jour: number): Date | null {
-	if (mois < 1 || mois > 12 || jour < 1 || jour > 31) return null;
-	const date = new Date(Date.UTC(annee, mois - 1, jour));
-	if (Number.isNaN(date.getTime())) return null;
-	if (date.getUTCMonth() !== mois - 1 || date.getUTCDate() !== jour) return null;
-	return date;
+	const [jour, mois, annee] = parties;
+	if (!jour || !mois || !annee) return null;
+	return dateDepuisTroisNombres(Number(jour), Number(mois), Number(annee));
 }
 
 export function parserSexe(valeur: string): string | null {
 	const cle = normaliserTexte(valeur);
 	if (!cle) return null;
-	if (['m', 'h', 'masculin', 'garcon', 'homme', 'male'].includes(cle)) return 'M';
+	if (['m', 'h', 'masculin', 'garcon', 'homme', 'male', 'g'].includes(cle)) return 'M';
 	if (['f', 'feminin', 'fille', 'femme', 'female'].includes(cle)) return 'F';
 	return null;
 }
 
 const SITUATIONS: SituationEleve[] = ['P', 'R', 'TP', 'TR', 'T', 'DP', 'D'];
 
+/**
+ * Situations rencontrées dans les fichiers réels, ramenées vers les valeurs
+ * de l'énumération Prisma (`PD` → `DP`, `TR/P` → `TP`, etc.).
+ */
+const ALIAS_SITUATION: Record<string, SituationEleve> = {
+	P: 'P',
+	R: 'R',
+	TP: 'TP',
+	TR: 'TR',
+	T: 'T',
+	DP: 'DP',
+	D: 'D',
+	PD: 'DP',
+	TRP: 'TP',
+	PTR: 'TP',
+	PT: 'TP',
+	TRR: 'TR',
+	TF: 'T',
+	PR: 'P'
+};
+
 export function parserSituation(valeur: string): SituationEleve | null {
 	const cle = normaliserTexte(valeur).replace(/\s+/g, '').toUpperCase();
 	if (!cle) return null;
-	return SITUATIONS.includes(cle as SituationEleve) ? (cle as SituationEleve) : null;
+	if (SITUATIONS.includes(cle as SituationEleve)) return cle as SituationEleve;
+	return ALIAS_SITUATION[cle] ?? null;
 }
 
 const VERITES = ['oui', 'o', '1', 'true', 'vrai', 'yes', 'x', 'redoublant'];
@@ -431,12 +608,18 @@ function nettoyerEmail(valeur: string): string {
 
 export type ClasseRef = { id: string; niveau: number; nom: string | null };
 
-/** Clé de comparaison tolérante : « 2nde A », « 2ND A », « 2nd a » → « 2nda ». */
+/**
+ * Clé de comparaison tolérante : « 2nde A », « 2ND A », « SECONDE A »,
+ * « PREMIERE OSE1 » et « 1ère OSE 1 » donnent la même clé.
+ */
 export function cleClasse(valeur: string): string {
 	return normaliserTexte(valeur)
+		.replace(/\bseconde\b/g, '2nde')
+		.replace(/\bpremiere\b/g, '1ere')
+		.replace(/\bterminale\b/g, 'tle')
+		.replace(/\bterminal\b/g, 'tle')
 		.replace(/\b2nde\b/g, '2nd')
 		.replace(/\b1ere\b/g, '1er')
-		.replace(/\bterminale\b/g, 'tle')
 		.replace(/\s+/g, '');
 }
 
@@ -452,11 +635,32 @@ export function indexerClasses(classes: ClasseRef[]): Map<string, ClasseRef> {
 	return index;
 }
 
+/**
+ * Décompose un libellé de classe (« SECONDE 2 », « PREMIERE OSE 1 »,
+ * « TERMINAL S », « 2nde A ») en niveau (0 = 2nde, 1 = 1ère, 2 = Tle) et nom.
+ * Renvoie `null` si le niveau n'est pas reconnaissable.
+ */
+export function analyserNomClasse(texte: string): { niveau: number; nom: string } | null {
+	const brut = vider(texte);
+	if (!brut) return null;
+	const premier = normaliserTexte(brut).split(' ')[0] ?? '';
+	let niveau: number | null = null;
+	if (['seconde', '2nde', '2nd', '2e'].includes(premier)) niveau = 0;
+	else if (['premiere', '1ere', '1er', '1e'].includes(premier)) niveau = 1;
+	else if (['terminale', 'terminal', 'tle'].includes(premier)) niveau = 2;
+	if (niveau === null) return null;
+
+	const espace = brut.search(/\s/);
+	const reste = espace === -1 ? '' : brut.slice(espace).trim();
+	return { niveau, nom: reste.toUpperCase() };
+}
+
 /* ------------------------------------------------------------------ */
 /* Analyse des lignes                                                  */
 /* ------------------------------------------------------------------ */
 
 export type LignePreparee = {
+	feuille: string;
 	ligne: number;
 	nom: string;
 	prenom: string;
@@ -502,7 +706,11 @@ export type OptionsAnalyse = {
 	classeIdForcee?: string | null;
 };
 
-export function preparerLignes(tableur: Tableur, options: OptionsAnalyse): LignePreparee[] {
+export function preparerLignes(
+	tableur: Tableur,
+	options: OptionsAnalyse,
+	feuille = ''
+): LignePreparee[] {
 	const { index } = analyserEntetes(tableur.entetes);
 	const indexClasses = indexerClasses(options.classes);
 	const parClasseForcee = options.classeIdForcee
@@ -549,6 +757,12 @@ export function preparerLignes(tableur: Tableur, options: OptionsAnalyse): Ligne
 		const situation: SituationEleve = situationAnalysee ?? (redoublantColonne ? 'R' : 'P');
 		if (situationTexte && !situationAnalysee)
 			avertissements.push(`Situation « ${situationTexte} » inconnue → ${situation}`);
+		if (!situationTexte && !redoublantColonne) {
+			// Valeur par défaut du schéma : rien à signaler, sauf si la colonne manque.
+			if (index.situation === undefined && index.redoublant === undefined) {
+				avertissements.push(`Situation absente → ${situation}`);
+			}
+		}
 
 		const sexe = parserSexe(lire(cellules, 'sexe'));
 		if (!sexe && lire(cellules, 'sexe'))
@@ -559,13 +773,13 @@ export function preparerLignes(tableur: Tableur, options: OptionsAnalyse): Ligne
 		if (telephoneBrut && !telephone)
 			avertissements.push(`Téléphone « ${telephoneBrut} » invalide → vide`);
 
-		const telephonesResponsables: [ChampImport, string | null, string][] = [
-			['telephonePere', null, 'père'],
-			['telephoneMere', null, 'mère'],
-			['telephoneTuteur', null, 'tuteur']
+		const telephonesResponsables: [ChampImport, string][] = [
+			['telephonePere', 'père'],
+			['telephoneMere', 'mère'],
+			['telephoneTuteur', 'tuteur']
 		];
 		const telephones: Partial<Record<ChampImport, string | null>> = {};
-		for (const [champ, , libelle] of telephonesResponsables) {
+		for (const [champ, libelle] of telephonesResponsables) {
 			const brut = lire(cellules, champ);
 			const propre = nettoyerTelephone(brut);
 			if (brut && !propre)
@@ -581,20 +795,23 @@ export function preparerLignes(tableur: Tableur, options: OptionsAnalyse): Ligne
 			if (classeTexte) {
 				const trouvee = indexClasses.get(cleClasse(classeTexte));
 				if (trouvee) classeId = trouvee.id;
-				else avertissements.push(`Classe « ${classeTexte} » introuvable → élève créé sans classe`);
+				else avertissements.push(`Classe « ${classeTexte} » introuvable`);
 			} else {
 				avertissements.push('Classe absente → élève créé sans classe');
 			}
 		}
 
-		const emailSaisi = nettoyerEmail(lire(cellules, 'email'));
-		if (lire(cellules, 'email') && !emailSaisi)
-			avertissements.push(`Email « ${lire(cellules, 'email')} » invalide → généré`);
+		const emailBrut = lire(cellules, 'email');
+		const emailSaisi = nettoyerEmail(emailBrut);
+		if (emailBrut && !emailSaisi) avertissements.push(`Email « ${emailBrut} » invalide → généré`);
 
 		const im = lire(cellules, 'im');
 		if (!im) avertissements.push('IM absent → numéro attribué automatiquement');
 
+		const domicile = lire(cellules, 'domicile');
+
 		resultat.push({
+			feuille,
 			ligne: numero,
 			nom,
 			prenom,
@@ -607,7 +824,7 @@ export function preparerLignes(tableur: Tableur, options: OptionsAnalyse): Ligne
 				lastname: prenom,
 				email: emailSaisi,
 				phone: telephone,
-				domicile: lire(cellules, 'domicile'),
+				domicile,
 				fokontany: lire(cellules, 'fokontany'),
 				commune: lire(cellules, 'commune'),
 				dateNaissance,
@@ -644,8 +861,18 @@ export function preparerLignes(tableur: Tableur, options: OptionsAnalyse): Ligne
 
 export type ModeDoublon = 'ignorer' | 'mettre-a-jour';
 
-export type DetailErreur = { ligne: number; nom: string; messages: string[] };
-export type DetailAvertissement = { ligne: number; nom: string; messages: string[] };
+export type DetailErreur = {
+	feuille?: string;
+	ligne: number;
+	nom: string;
+	messages: string[];
+};
+export type DetailAvertissement = {
+	feuille?: string;
+	ligne: number;
+	nom: string;
+	messages: string[];
+};
 
 export type ResumeImport = {
 	total: number;
@@ -654,10 +881,14 @@ export type ResumeImport = {
 	ignores: number;
 	rejetes: number;
 	classesUtilisees: { nom: string; eleves: number }[];
+	/** Classes créées automatiquement (ou qui le seraient en simulation). */
+	classesCreees: { nom: string; eleves: number }[];
+	feuilles: { nom: string; lignes: number }[];
 	erreurs: DetailErreur[];
 	avertissements: DetailAvertissement[];
 	colonnes: {
 		reconnues: string[];
+		ignorees: string[];
 		inconnues: string[];
 		manquantes: string[];
 	};
@@ -679,23 +910,27 @@ function emailGenere(nom: string, prenom: string, occupes: Set<string>): string 
 export type OptionsImport = OptionsAnalyse & {
 	anneeId: string;
 	modeDoublon: ModeDoublon;
+	/** Crée en base les classes présentes dans le fichier mais absentes de l'année. */
+	creerClasses?: boolean;
 	/** Analyse seule, sans écriture en base. */
 	simulation?: boolean;
 };
 
 export async function importerEleves(
-	tableur: Tableur,
+	feuilles: FeuilleTableur[],
 	options: OptionsImport
 ): Promise<ResumeImport> {
 	const debut = Date.now();
-	const lignes = preparerLignes(tableur, options);
-	const entetes = analyserEntetes(tableur.entetes);
+	const creerClasses = options.creerClasses ?? true;
 
-	// Emails déjà pris : une seule requête pour éviter un conflit d'unicité.
-	const personnes = await prisma.personne.findMany({ select: { email: true } });
-	const emailsOccupes = new Set(personnes.map((p) => p.email.toLowerCase()));
+	// Analyse de toutes les feuilles avec les colonnes de la première.
+	const entetesReference = feuilles[0]?.tableur.entetes ?? [];
+	const entetes = analyserEntetes(entetesReference);
+	const lignes: LignePreparee[] = [];
+	for (const feuille of feuilles) {
+		lignes.push(...preparerLignes(feuille.tableur, options, feuille.nom));
+	}
 
-	const compteParClasse = new Map<string, { nom: string; eleves: number }>();
 	const resume: ResumeImport = {
 		total: lignes.length,
 		crees: 0,
@@ -703,34 +938,146 @@ export async function importerEleves(
 		ignores: 0,
 		rejetes: 0,
 		classesUtilisees: [],
+		classesCreees: [],
+		feuilles: feuilles.map((f) => ({ nom: f.nom, lignes: f.tableur.lignes.length })),
 		erreurs: [],
 		avertissements: [],
 		colonnes: {
 			reconnues: COLONNES.filter((c) => entetes.index[c.champ] !== undefined).map((c) => c.entete),
+			ignorees: entetes.ignorees,
 			inconnues: entetes.inconnues,
 			manquantes: COLONNES.filter((c) => entetes.index[c.champ] === undefined).map((c) => c.entete)
 		},
 		dureeMs: 0
 	};
 
-	const nomsClasses = new Map(options.classes.map((c) => [c.id, formatClasseNom(c.niveau, c.nom)]));
+	/* --- Résolution / création des classes ------------------------- */
+	const refsClasses: ClasseRef[] = options.classes.map((c) => ({ ...c }));
+	const indexClasses = indexerClasses(refsClasses);
+	const nomsClasses = new Map<string, string>(
+		refsClasses.map((c) => [c.id, formatClasseNom(c.niveau, c.nom)])
+	);
+	const classesCreeesCompte = new Map<string, { nom: string; eleves: number }>();
+
+	const textesInconnus = new Map<string, string>(); // clé → texte tel quel
+	for (const ligne of lignes) {
+		if (ligne.erreurs.length > 0 || ligne.classeId || !ligne.classeTexte) continue;
+		const cle = cleClasse(ligne.classeTexte);
+		if (cle && !indexClasses.has(cle) && !textesInconnus.has(cle)) {
+			textesInconnus.set(cle, ligne.classeTexte);
+		}
+	}
+
+	const idSimule = (cle: string) => `sim:${cle}`;
+
+	for (const [cle, texte] of textesInconnus) {
+		const analyse = analyserNomClasse(texte);
+		if (!analyse) continue; // niveau non reconnu : la classe reste introuvable
+		const nomAffiche = formatClasseNom(analyse.niveau, analyse.nom);
+		let id: string;
+		if (options.simulation) {
+			if (!creerClasses) continue;
+			id = idSimule(cle);
+			classesCreeesCompte.set(id, { nom: nomAffiche, eleves: 0 });
+		} else if (creerClasses) {
+			try {
+				const creee = await prisma.classe.create({
+					data: {
+						nom: analyse.nom || null,
+						niveau: analyse.niveau,
+						anneeId: options.anneeId,
+						elevesCount: 0
+					},
+					select: { id: true }
+				});
+				id = creee.id;
+				classesCreeesCompte.set(id, { nom: nomAffiche, eleves: 0 });
+			} catch {
+				continue;
+			}
+		} else {
+			continue;
+		}
+		const ref: ClasseRef = { id, niveau: analyse.niveau, nom: analyse.nom || null };
+		refsClasses.push(ref);
+		nomsClasses.set(id, nomAffiche);
+		indexClasses.set(cle, ref);
+		for (const candidat of [nomAffiche, analyse.nom]) {
+			const c = cleClasse(candidat);
+			if (c && !indexClasses.has(c)) indexClasses.set(c, ref);
+		}
+	}
+
+	// Affecte les lignes aux classes résolues/créées et ajuste les messages.
+	for (const ligne of lignes) {
+		if (ligne.erreurs.length > 0) continue;
+		if (!ligne.classeId && ligne.classeTexte) {
+			const trouvee = indexClasses.get(cleClasse(ligne.classeTexte));
+			if (trouvee) {
+				ligne.classeId = trouvee.id;
+				ligne.avertissements = ligne.avertissements.filter((a) => !a.startsWith('Classe «'));
+			} else {
+				ligne.avertissements = ligne.avertissements.map((a) =>
+					a.startsWith('Classe «') ? `${a} → élève créé sans classe` : a
+				);
+			}
+		}
+	}
+
+	const compteParClasse = new Map<string, { nom: string; eleves: number }>();
+	const compterClasse = (classeId: string) => {
+		const nom = nomsClasses.get(classeId) ?? '';
+		const entree = compteParClasse.get(classeId);
+		if (entree) entree.eleves++;
+		else compteParClasse.set(classeId, { nom, eleves: 1 });
+		if (classesCreeesCompte.has(classeId)) classesCreeesCompte.get(classeId)!.eleves++;
+	};
+
+	/* --- Emails déjà pris ------------------------------------------ */
+	const personnes = await prisma.personne.findMany({ select: { email: true } });
+	const emailsOccupes = new Set(personnes.map((p) => p.email.toLowerCase()));
+
+	/* --- Lignes : doublons internes, écriture ---------------------- */
+	const vus = new Map<string, { feuille: string; ligne: number }>();
 
 	for (const ligne of lignes) {
 		const etiquette = `${ligne.nom} ${ligne.prenom}`.trim();
-		if (ligne.erreurs.length > 0) {
-			resume.rejetes++;
-			resume.erreurs.push({ ligne: ligne.ligne, nom: etiquette, messages: ligne.erreurs });
-			continue;
-		}
-		if (ligne.avertissements.length > 0) {
+		const ajouterAvertissement = (messages: string[]) => {
+			if (messages.length === 0) return;
 			resume.avertissements.push({
+				feuille: ligne.feuille || undefined,
 				ligne: ligne.ligne,
 				nom: etiquette,
-				messages: ligne.avertissements
+				messages
 			});
+		};
+
+		if (ligne.erreurs.length > 0) {
+			resume.rejetes++;
+			resume.erreurs.push({
+				feuille: ligne.feuille || undefined,
+				ligne: ligne.ligne,
+				nom: etiquette,
+				messages: ligne.erreurs
+			});
+			continue;
 		}
 
 		const donnees = ligne.donnees;
+
+		// Doublon à l'intérieur du fichier (même IM sur plusieurs lignes/feuilles).
+		const cleIm = donnees.im ? donnees.im.trim().toLowerCase() : '';
+		if (cleIm && vus.has(cleIm)) {
+			const precedent = vus.get(cleIm)!;
+			resume.ignores++;
+			ajouterAvertissement([
+				`IM ${donnees.im} déjà présent dans le fichier (${precedent.feuille || 'feuille 1'} ligne ${precedent.ligne}) → ligne ignorée`
+			]);
+			continue;
+		}
+		if (cleIm) vus.set(cleIm, { feuille: ligne.feuille, ligne: ligne.ligne });
+
+		ajouterAvertissement(ligne.avertissements);
 
 		// Doublon : même IM déjà présent en base.
 		const existant = donnees.im
@@ -748,28 +1095,29 @@ export async function importerEleves(
 		if (options.simulation) {
 			if (existant) resume.misAJour++;
 			else resume.crees++;
+			if (ligne.classeId) compterClasse(ligne.classeId);
 			continue;
 		}
 
 		try {
 			if (existant) {
+				const detail = await prisma.eleve.findUniqueOrThrow({
+					where: { id: existant.id },
+					select: { personneId: true }
+				});
 				await prisma.$transaction([
 					prisma.personne.update({
-						where: {
-							id: (
-								await prisma.eleve.findUniqueOrThrow({
-									where: { id: existant.id },
-									select: { personneId: true }
-								})
-							).personneId
-						},
+						where: { id: detail.personneId },
 						data: {
 							name: donnees.name,
 							lastname: donnees.lastname,
 							...(donnees.email && !emailsOccupes.has(donnees.email)
 								? { email: donnees.email }
 								: {}),
-							...(donnees.phone ? { phone: donnees.phone } : {})
+							...(donnees.phone ? { phone: donnees.phone } : {}),
+							...(donnees.domicile ? { domicile: donnees.domicile } : {}),
+							...(donnees.fokontany ? { fokontany: donnees.fokontany } : {}),
+							...(donnees.commune ? { commune: donnees.commune } : {})
 						}
 					}),
 					prisma.eleve.update({
@@ -781,10 +1129,24 @@ export async function importerEleves(
 							redoublant: donnees.redoublant,
 							...(donnees.lieuNaissance
 								? { lieuNaissance: donnees.lieuNaissance.toUpperCase() }
-								: {})
+								: {}),
+							...(donnees.cin ? { cin: donnees.cin } : {}),
+							...(donnees.nomPere ? { nomPere: donnees.nomPere } : {}),
+							...(donnees.prenomPere ? { prenomPere: donnees.prenomPere } : {}),
+							...(donnees.telephonePere ? { telephonePere: donnees.telephonePere } : {}),
+							...(donnees.nomMere ? { nomMere: donnees.nomMere } : {}),
+							...(donnees.prenomMere ? { prenomMere: donnees.prenomMere } : {}),
+							...(donnees.telephoneMere ? { telephoneMere: donnees.telephoneMere } : {}),
+							...(donnees.nomTuteur ? { nomTuteur: donnees.nomTuteur } : {}),
+							...(donnees.prenomTuteur ? { prenomTuteur: donnees.prenomTuteur } : {}),
+							...(donnees.telephoneTuteur ? { telephoneTuteur: donnees.telephoneTuteur } : {})
 						}
 					})
 				]);
+				if (ligne.classeId) {
+					await addEleveToClasse(existant.id, ligne.classeId);
+					compterClasse(ligne.classeId);
+				}
 				resume.misAJour++;
 			} else {
 				const email = donnees.email || emailGenere(donnees.name, donnees.lastname, emailsOccupes);
@@ -832,20 +1194,25 @@ export async function importerEleves(
 
 				if (ligne.classeId) {
 					await addEleveToClasse(cree.eleve.id, ligne.classeId);
-					const nomClasse = nomsClasses.get(ligne.classeId) || '';
-					const entree = compteParClasse.get(ligne.classeId);
-					if (entree) entree.eleves++;
-					else compteParClasse.set(ligne.classeId, { nom: nomClasse, eleves: 1 });
+					compterClasse(ligne.classeId);
 				}
 			}
 		} catch (e: unknown) {
 			const message = e instanceof Error ? e.message : 'Erreur inconnue';
 			resume.rejetes++;
-			resume.erreurs.push({ ligne: ligne.ligne, nom: etiquette, messages: [message] });
+			resume.erreurs.push({
+				feuille: ligne.feuille || undefined,
+				ligne: ligne.ligne,
+				nom: etiquette,
+				messages: [message]
+			});
 		}
 	}
 
 	resume.classesUtilisees = [...compteParClasse.values()].sort((a, b) =>
+		a.nom.localeCompare(b.nom, 'fr')
+	);
+	resume.classesCreees = [...classesCreeesCompte.values()].sort((a, b) =>
 		a.nom.localeCompare(b.nom, 'fr')
 	);
 	resume.dureeMs = Date.now() - debut;

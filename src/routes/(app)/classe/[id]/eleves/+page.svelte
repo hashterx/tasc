@@ -119,11 +119,19 @@
 				<Printer class="mr-2 size-4" />
 				Fiches de classe (PDF)
 			</Button>
-			<Button variant="outline" href={`/eleves/export?format=xlsx&classe=${data.classeId}`}>
+			<Button
+				variant="outline"
+				href={`/eleves/export?format=xlsx&classe=${data.classeId}`}
+				data-sveltekit-reload
+			>
 				<FileSpreadsheet class="mr-2 size-4" />
 				Exporter Excel
 			</Button>
-			<Button variant="outline" href={`/eleves/export?format=csv&classe=${data.classeId}`}>
+			<Button
+				variant="outline"
+				href={`/eleves/export?format=csv&classe=${data.classeId}`}
+				data-sveltekit-reload
+			>
 				<FileText class="mr-2 size-4" />
 				Exporter CSV
 			</Button>

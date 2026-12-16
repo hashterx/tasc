@@ -328,9 +328,9 @@ function feuillesDuClasseur(fichiers: Map<string, Buffer>): { nom: string; chemi
 		const rid = /r:id="([^"]+)"/.exec(attributs)?.[1];
 		let chemin = '';
 		if (rid) {
-			const cible = new RegExp(
-				`<Relationship[^>]*Id="${rid}"[^>]*Target="([^"]+)"`
-			).exec(rels)?.[1];
+			const cible = new RegExp(`<Relationship[^>]*Id="${rid}"[^>]*Target="([^"]+)"`).exec(
+				rels
+			)?.[1];
 			if (cible) {
 				const candidat = cible.startsWith('/') ? cible.slice(1) : `xl/${cible}`;
 				if (fichiers.has(candidat)) chemin = candidat;
@@ -517,9 +517,9 @@ export function lireClasseur(nomFichier: string, contenu: Buffer): FeuilleTableu
 	}
 
 	if (extension === '.csv' || extension === '.txt') {
-		return [
-			{ nom: 'CSV', tableur: normaliserLignes(lireCsv(contenu.toString('utf8'))) }
-		].filter((f) => f.tableur.entetes.length > 0);
+		return [{ nom: 'CSV', tableur: normaliserLignes(lireCsv(contenu.toString('utf8'))) }].filter(
+			(f) => f.tableur.entetes.length > 0
+		);
 	}
 
 	// Extension inconnue : on tente le XLSX si le contenu commence par « PK », sinon CSV.
@@ -529,9 +529,9 @@ export function lireClasseur(nomFichier: string, contenu: Buffer): FeuilleTableu
 			.map((f) => ({ nom: f.nom, tableur: normaliserLignes(f.lignes) }))
 			.filter((f) => f.tableur.lignes.length > 0 || f.tableur.entetes.length > 0);
 	}
-	return [
-		{ nom: 'CSV', tableur: normaliserLignes(lireCsv(contenu.toString('utf8'))) }
-	].filter((f) => f.tableur.entetes.length > 0);
+	return [{ nom: 'CSV', tableur: normaliserLignes(lireCsv(contenu.toString('utf8'))) }].filter(
+		(f) => f.tableur.entetes.length > 0
+	);
 }
 
 /**

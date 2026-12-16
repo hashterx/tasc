@@ -1,7 +1,7 @@
 import type { PageServerLoad, Actions } from './$types';
 import { fail } from '@sveltejs/kit';
 import { getActiveAnneeScolaire, getClasses } from '$lib/server/prisma';
-import { EXTENSIONS_ACCEPTEES, lireTableur } from '$lib/server/tableur';
+import { EXTENSIONS_ACCEPTEES, lireClasseur } from '$lib/server/tableur';
 import {
 	COLONNES,
 	TAILLE_MAX_FICHIER,
@@ -61,26 +61,28 @@ export const actions: Actions = {
 		const modeDoublon: ModeDoublon =
 			data.get('doublons') === 'mettre-a-jour' ? 'mettre-a-jour' : 'ignorer';
 		const simulation = data.get('simulation') === '1';
+		const creerClasses = data.get('creerClasses') !== '0';
 
-		let tableur;
+		let feuilles;
 		try {
 			const contenu = Buffer.from(await fichier.arrayBuffer());
-			tableur = lireTableur(fichier.name, contenu);
+			feuilles = lireClasseur(fichier.name, contenu);
 		} catch (e) {
 			return fail(400, {
 				error: e instanceof Error ? e.message : 'Fichier illisible.'
 			});
 		}
 
-		if (tableur.entetes.length === 0 || tableur.lignes.length === 0) {
+		if (feuilles.length === 0 || feuilles.every((f) => f.tableur.lignes.length === 0)) {
 			return fail(400, { error: 'Le fichier ne contient aucune ligne de données.' });
 		}
 
-		const resume = await importerEleves(tableur, {
+		const resume = await importerEleves(feuilles, {
 			anneeId: annee.id,
 			classes: classes.map((c) => ({ id: c.id, niveau: c.niveau, nom: c.nom })),
 			classeIdForcee,
 			modeDoublon,
+			creerClasses,
 			simulation
 		});
 

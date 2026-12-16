@@ -28,6 +28,7 @@ export type ActivityAction =
 	| 'suppression_eleve'
 	| 'import_eleves'
 	| 'export_eleves'
+	| 'export_donnees'
 	| 'creation_rapport'
 	| 'suppression_rapport'
 	| 'deliberation'

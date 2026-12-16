@@ -103,14 +103,22 @@
 								<DropdownMenu.Separator />
 								<DropdownMenu.Item>
 									{#snippet child({ props })}
-										<a href="/eleves/export?format=xlsx{suffixeClasse}" {...props}>
+										<a
+											href="/eleves/export?format=xlsx{suffixeClasse}"
+											data-sveltekit-reload
+											{...props}
+										>
 											<FileSpreadsheet class="size-4" /> Excel (.xlsx)
 										</a>
 									{/snippet}
 								</DropdownMenu.Item>
 								<DropdownMenu.Item>
 									{#snippet child({ props })}
-										<a href="/eleves/export?format=csv{suffixeClasse}" {...props}>
+										<a
+											href="/eleves/export?format=csv{suffixeClasse}"
+											data-sveltekit-reload
+											{...props}
+										>
 											<FileText class="size-4" /> CSV (.csv)
 										</a>
 									{/snippet}

@@ -2,7 +2,6 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import Badge from '$lib/components/ui/badge/badge.svelte';
 	import Card from '$lib/components/ui/card/card.svelte';
-	import { goto } from '$app/navigation';
 	import {
 		ArrowLeft,
 		Calculator,
@@ -17,9 +16,6 @@
 		ClipboardCheck,
 		ChartBar
 	} from '@lucide/svelte/icons';
-
-	/** Soins de mise en forme des exemples : petit tableau clé → valeur. */
-	type Demo = { label: string; value: string; accent?: 'emerald' | 'amber' | 'destructive' };
 </script>
 
 <svelte:head>
@@ -270,8 +266,8 @@
 					À chaque pointage de cours, les absents et retardataires sont enregistrés. Une absence est <strong
 						>justifiée</strong
 					>
-					uniquement si un rapport la couvre. L'alerte de convocation des parents se déclenche à
-					chaque <strong>multiple du seuil</strong>
+					uniquement si un rapport la couvre. L'alerte de convocation des parents se déclenche à chaque
+					<strong>multiple du seuil</strong>
 					(configurable, 3 par défaut) :
 				</p>
 				<p class="rounded-lg bg-muted/30 p-3 font-mono text-xs">

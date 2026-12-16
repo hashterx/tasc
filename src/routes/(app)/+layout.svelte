@@ -8,7 +8,6 @@
 	import LoadingBar from '$lib/components/ui/loading-bar/loading-bar.svelte';
 	import PageLoader from '$lib/components/ui/page-loader/page-loader.svelte';
 	import YearSwitcher from '$lib/components/YearSwitcher.svelte';
-	import { enhance } from '$app/forms';
 	import { loadingForm } from '$lib/actions/loadingForm';
 	import { onMount } from 'svelte';
 	import { captureGeo } from '$lib/geo';
@@ -27,7 +26,8 @@
 		LogOut,
 		FileText,
 		BarChart3,
-		HelpCircle
+		HelpCircle,
+		ArrowLeftRight
 	} from '@lucide/svelte/icons';
 
 	let { children, data } = $props();
@@ -59,6 +59,12 @@
 			path: '/eleves',
 			label: 'Élèves',
 			icon: GraduationCap,
+			roles: ['ADMINISTRATEUR', 'ENSEIGNANT', 'SURVEILLANT', 'PERSONNEL', 'OPERATEUR']
+		},
+		{
+			path: '/donnees',
+			label: 'Import / Export',
+			icon: ArrowLeftRight,
 			roles: ['ADMINISTRATEUR', 'ENSEIGNANT', 'SURVEILLANT', 'PERSONNEL', 'OPERATEUR']
 		},
 		{

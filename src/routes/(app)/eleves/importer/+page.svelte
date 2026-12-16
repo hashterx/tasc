@@ -72,16 +72,29 @@
 					<div>
 						<h1 class="text-xl font-bold tracking-tight">Importer des élèves</h1>
 						<p class="text-xs text-muted-foreground">
-							Depuis un fichier Excel (.xlsx) ou CSV — les colonnes inconnues sont ignorées et les
-							valeurs manquantes reçoivent une valeur par défaut.
+							Depuis un fichier Excel (.xlsx) ou CSV — toutes les feuilles du classeur sont lues,
+							les colonnes non reconnues sont ignorées et les valeurs manquantes reçoivent une
+							valeur par défaut.
 						</p>
 					</div>
 				</div>
 				<div class="flex flex-wrap gap-2">
-					<Button variant="outline" size="sm" href="/eleves/modele?format=xlsx" class="gap-2">
+					<Button
+						variant="outline"
+						size="sm"
+						href="/eleves/modele?format=xlsx"
+						data-sveltekit-reload
+						class="gap-2"
+					>
 						<Download class="size-3.5" /> Modèle Excel
 					</Button>
-					<Button variant="outline" size="sm" href="/eleves/modele?format=csv" class="gap-2">
+					<Button
+						variant="outline"
+						size="sm"
+						href="/eleves/modele?format=csv"
+						data-sveltekit-reload
+						class="gap-2"
+					>
 						<Download class="size-3.5" /> Modèle CSV
 					</Button>
 				</div>
@@ -205,10 +218,34 @@
 								</NativeSelect.Option>
 							</NativeSelect.Root>
 							<p class="text-[11px] text-muted-foreground">
-								Les élèves sans IM reçoivent un numéro attribué automatiquement.
+								Un même IM présent plusieurs fois dans le fichier : seule la première ligne est
+								retenue. Les élèves sans IM reçoivent un numéro attribué automatiquement.
 							</p>
 						</div>
 					</div>
+
+					<label
+						class="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 transition-colors hover:bg-muted/30"
+					>
+						<input type="hidden" name="creerClasses" value="0" />
+						<input
+							type="checkbox"
+							name="creerClasses"
+							value="1"
+							checked
+							class="mt-0.5 size-4 accent-primary"
+						/>
+						<span class="space-y-0.5">
+							<span class="block text-sm font-medium">
+								Créer automatiquement les classes introuvables
+							</span>
+							<span class="block text-[11px] text-muted-foreground">
+								Une colonne « CLASSE » contenant « SECONDE 2 », « PREMIERE OSE 1 », « TERMINAL S »…
+								crée la classe manquante (niveau 2nde / 1ère / Tle) avant y d'affecter les élèves.
+								Décochez pour laisser ces élèves sans classe.
+							</span>
+						</span>
+					</label>
 
 					{#if erreur}
 						<div
@@ -265,6 +302,9 @@
 								</h2>
 								<p class="text-xs text-muted-foreground">
 									{resultat.nomFichier} · {r.dureeMs} ms
+									{#if r.feuilles?.length}
+										· {r.feuilles.map((f) => `${f.nom} (${f.lignes})`).join(', ')}
+									{/if}
 								</p>
 							</div>
 						</div>
@@ -310,6 +350,27 @@
 					</div>
 
 					<div class="space-y-4 border-t border-border p-4">
+						<!-- Classes créées -->
+						{#if (r.classesCreees?.length ?? 0) > 0}
+							<div class="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
+								<p
+									class="text-xs font-semibold tracking-wide text-emerald-700 uppercase dark:text-emerald-500"
+								>
+									{resultat.simulation
+										? 'Classes qui seront créées'
+										: 'Classes créées automatiquement'}
+									({r.classesCreees.length})
+								</p>
+								<div class="mt-2 flex flex-wrap gap-2">
+									{#each r.classesCreees as c (c.nom)}
+										<Badge variant="secondary" class="gap-1">
+											{c.nom} <span class="font-bold">· {c.eleves}</span>
+										</Badge>
+									{/each}
+								</div>
+							</div>
+						{/if}
+
 						<!-- Classes utilisées -->
 						{#if r.classesUtilisees.length > 0}
 							<div>
@@ -327,7 +388,7 @@
 						{/if}
 
 						<!-- Colonnes -->
-						<div class="grid gap-3 md:grid-cols-3">
+						<div class="grid gap-3 md:grid-cols-4">
 							<div>
 								<p class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
 									Colonnes reconnues
@@ -338,7 +399,15 @@
 							</div>
 							<div>
 								<p class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-									Colonnes ignorées
+									Sans équivalent (ignorées)
+								</p>
+								<p class="mt-1 text-xs text-muted-foreground">
+									{r.colonnes.ignorees?.length > 0 ? r.colonnes.ignorees.join(', ') : 'Aucune'}
+								</p>
+							</div>
+							<div>
+								<p class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+									Colonnes inconnues
 								</p>
 								<p class="mt-1 text-xs text-muted-foreground">
 									{r.colonnes.inconnues.length > 0 ? r.colonnes.inconnues.join(', ') : 'Aucune'}
@@ -361,9 +430,11 @@
 									<XCircle class="size-3.5" /> Lignes rejetées ({r.erreurs.length})
 								</p>
 								<ul class="mt-2 max-h-56 space-y-1 overflow-y-auto text-xs">
-									{#each r.erreurs as e (e.ligne)}
+									{#each r.erreurs as e, i (i)}
 										<li class="text-muted-foreground">
-											<span class="font-medium text-foreground">Ligne {e.ligne}</span>
+											<span class="font-medium text-foreground">
+												{e.feuille ? `${e.feuille} · ` : ''}Ligne {e.ligne}
+											</span>
 											{e.nom ? ` — ${e.nom}` : ''} : {e.messages.join(', ')}
 										</li>
 									{/each}
@@ -381,9 +452,11 @@
 										.avertissements.length} ligne{r.avertissements.length > 1 ? 's' : ''})
 								</summary>
 								<ul class="mt-2 max-h-64 space-y-1 overflow-y-auto text-xs">
-									{#each r.avertissements as a (a.ligne)}
+									{#each r.avertissements as a, i (i)}
 										<li class="text-muted-foreground">
-											<span class="font-medium text-foreground">Ligne {a.ligne}</span>
+											<span class="font-medium text-foreground">
+												{a.feuille ? `${a.feuille} · ` : ''}Ligne {a.ligne}
+											</span>
 											{a.nom ? ` — ${a.nom}` : ''} : {a.messages.join(' ; ')}
 										</li>
 									{/each}
