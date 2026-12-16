@@ -128,7 +128,6 @@ export const actions: Actions = {
 		const telephoneTuteur = read('telephoneTuteur');
 
 		if (!name) return fail(400, { error: 'Le nom est obligatoire' });
-		if (!lastname) return fail(400, { error: 'Le prénom est obligatoire' });
 		if (!dateNaissance) return fail(400, { error: 'La date de naissance est obligatoire' });
 		if (sexe && sexe !== 'F' && sexe !== 'G') return fail(400, { error: 'Sexe invalide' });
 		if (phone && !/^(\+261|0)[0-9]{9,10}$/.test(phone))
@@ -202,7 +201,7 @@ export const actions: Actions = {
 			});
 			broadcastRealtime({ entity: 'eleve', action: 'update', id: params.id });
 		} catch (e: unknown) {
-			return fail(500, { error: 'Erreur lors de l\'enregistrement de l\'absence' });
+			return fail(500, { error: "Erreur lors de l'enregistrement de l'absence" });
 		}
 		return { success: true };
 	}

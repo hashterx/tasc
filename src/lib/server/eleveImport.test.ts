@@ -124,7 +124,7 @@ describe('preparerLignes', () => {
 		expect(ligne.avertissements.length).toBeGreaterThan(0);
 	});
 
-	it('rejette une ligne sans nom ni prénom et ignore les lignes vides', () => {
+	it('rejette une ligne sans nom et ignore les lignes vides', () => {
 		const tableur = lireTableur(
 			'eleves.csv',
 			Buffer.from('Nom;Prenom\n;Jean\n;\nRAKOTO;Jean\n', 'utf8')
@@ -133,6 +133,29 @@ describe('preparerLignes', () => {
 		expect(lignes).toHaveLength(2);
 		expect(lignes[0].erreurs).toContain('Nom manquant');
 		expect(lignes[1].erreurs).toEqual([]);
+	});
+
+	it('accepte un élève sans prénom (prénom laissé vide)', () => {
+		const tableur = lireTableur(
+			'eleves.csv',
+			Buffer.from('Nom;Prenom\nRAKOTO;\nRANDRIA;\n', 'utf8')
+		);
+		const lignes = preparerLignes(tableur, { classes });
+		expect(lignes).toHaveLength(2);
+		expect(lignes[0].erreurs).toEqual([]);
+		expect(lignes[0].donnees.name).toBe('RAKOTO');
+		expect(lignes[0].donnees.lastname).toBe('');
+		expect(lignes[0].avertissements).toContain('Prénom absent → vide');
+		expect(lignes[1].donnees.name).toBe('RANDRIA');
+		expect(lignes[1].donnees.lastname).toBe('');
+	});
+
+	it('accepte un fichier sans colonne prénom', () => {
+		const tableur = lireTableur('eleves.csv', Buffer.from('Nom\nRAKOTO\n', 'utf8'));
+		const [ligne] = preparerLignes(tableur, { classes });
+		expect(ligne.erreurs).toEqual([]);
+		expect(ligne.donnees.name).toBe('RAKOTO');
+		expect(ligne.donnees.lastname).toBe('');
 	});
 	it('impose la classe passée en option', () => {
 		const tableur = lireTableur(
@@ -207,5 +230,11 @@ describe('fichier réel static/eleve.xlsx', () => {
 
 		// Aucun rejet lié à une situation inconnue : PD/TR-P/TF sont ramenés.
 		expect(lignes.some((l) => l.donnees.situation === 'DP')).toBe(true);
+
+		// Un élève du fichier réel n'a pas de prénom : il est accepté avec un prénom vide.
+		const sansPrenom = lignes.filter((l) => l.donnees.lastname === '');
+		expect(sansPrenom.length).toBeGreaterThan(0);
+		expect(sansPrenom.every((l) => l.erreurs.length === 0)).toBe(true);
+		expect(sansPrenom.some((l) => l.avertissements.includes('Prénom absent → vide'))).toBe(true);
 	});
 });

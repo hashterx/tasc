@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ecrireCsv, ecrireXlsx, lireCsv, lireTableur, lireXlsx } from './tableur';
+import {
+	ecrireCsv,
+	ecrireXlsx,
+	ecrireXlsxFeuilles,
+	lireClasseur,
+	lireCsv,
+	lireTableur,
+	lireXlsx
+} from './tableur';
 
 const entetes = ['Nom', 'Prenom(s)', 'Date de naissance', 'Email', 'Domicile'];
 const lignes = [
@@ -68,5 +76,17 @@ describe('XLSX', () => {
 
 	it('refuse le format .xls avec un message explicite', () => {
 		expect(() => lireTableur('ancien.xls', Buffer.from('x'))).toThrow(/\.xls/);
+	});
+
+	it('écrit et relit un classeur multi-feuilles (noms nettoyés et dédupliqués)', () => {
+		const classeur = ecrireXlsxFeuilles([
+			{ nom: 'Notes', entetes: ['Élève', 'Note'], lignes: [['RAKOTO', 12]] },
+			{ nom: 'Absences', entetes: ['Date'], lignes: [['2026-01-05']] },
+			{ nom: 'Notes', entetes: ['Colonne'], lignes: [['doublon']] }
+		]);
+		const feuilles = lireClasseur('donnees.xlsx', classeur);
+		expect(feuilles.map((f) => f.nom)).toEqual(['Notes', 'Absences', 'Notes (2)']);
+		expect(feuilles[0].tableur.lignes).toEqual([['RAKOTO', '12']]);
+		expect(feuilles[2].tableur.lignes).toEqual([['doublon']]);
 	});
 });

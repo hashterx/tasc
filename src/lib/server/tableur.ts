@@ -429,12 +429,34 @@ export function lireXlsx(buf: Buffer): string[][] {
 /* XLSX écriture                                                       */
 /* ------------------------------------------------------------------ */
 
-/** Construit un classeur XLSX à une feuille à partir de lignes de texte. */
-export function ecrireXlsx(
-	entetes: string[],
-	lignes: (string | number | null)[][],
-	nomFeuille = 'Eleves'
-): Buffer {
+export type FeuilleAEcrire = {
+	nom: string;
+	entetes: string[];
+	lignes: (string | number | null)[][];
+};
+
+/** Nettoie un nom d'onglet (31 caractères max, caractères interdits retirés). */
+function nomFeuilleValide(nom: string, utilises: Set<string>, rang: number): string {
+	const base =
+		(nom || `Feuille ${rang}`)
+			.replace(/[[\]:*?/\\]/g, ' ')
+			.replace(/\s+/g, ' ')
+			.trim()
+			.slice(0, 31) || `Feuille ${rang}`;
+	let candidat = base;
+	let suffixe = 2;
+	while (utilises.has(candidat.toLowerCase())) {
+		const marque = ` (${suffixe++})`;
+		candidat = base.slice(0, 31 - marque.length) + marque;
+	}
+	utilises.add(candidat.toLowerCase());
+	return candidat;
+}
+
+/** Construit un classeur XLSX comportant une ou plusieurs feuilles. */
+export function ecrireXlsxFeuilles(feuilles: FeuilleAEcrire[]): Buffer {
+	if (feuilles.length === 0) throw new Error('Aucune feuille à écrire');
+
 	const cellule = (v: string | number | null, ref: string): string => {
 		if (v === null || v === undefined || v === '') return '';
 		if (typeof v === 'number' && Number.isFinite(v)) return `<c r="${ref}"><v>${v}</v></c>`;
@@ -442,39 +464,71 @@ export function ecrireXlsx(
 		return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${texte}</t></is></c>`;
 	};
 
-	const toutes = [entetes, ...lignes];
-	const xmlLignes = toutes
-		.map((ligne, indexLigne) => {
-			const r = indexLigne + 1;
-			const cellules = ligne
-				.map((valeur, indexColonne) => cellule(valeur, `${lettresDeColonne(indexColonne)}${r}`))
-				.join('');
-			return `<row r="${r}">${cellules}</row>`;
-		})
-		.join('');
+	const nomsUtilises = new Set<string>();
+	const noms = feuilles.map((f, i) => nomFeuilleValide(f.nom, nomsUtilises, i + 1));
 
-	const feuille = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+	const balisesFeuilles: string[] = [];
+	const relationsFeuilles: string[] = [];
+	const overrides: string[] = [];
+	const fichiers: { nom: string; contenu: Buffer }[] = [];
+
+	feuilles.forEach((f, index) => {
+		const toutes = [f.entetes, ...f.lignes];
+		const xmlLignes = toutes
+			.map((ligne, indexLigne) => {
+				const r = indexLigne + 1;
+				const cellules = ligne
+					.map((valeur, indexColonne) => cellule(valeur, `${lettresDeColonne(indexColonne)}${r}`))
+					.join('');
+				return `<row r="${r}">${cellules}</row>`;
+			})
+			.join('');
+
+		const xmlFeuille = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${xmlLignes}</sheetData></worksheet>`;
 
+		const numero = index + 1;
+		const chemin = `worksheets/sheet${numero}.xml`;
+		balisesFeuilles.push(
+			`<sheet name="${encoderXml(noms[index])}" sheetId="${numero}" r:id="rId${numero}"/>`
+		);
+		relationsFeuilles.push(
+			`<Relationship Id="rId${numero}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="${chemin}"/>`
+		);
+		overrides.push(
+			`<Override PartName="/xl/${chemin}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
+		);
+		fichiers.push({ nom: `xl/${chemin}`, contenu: Buffer.from(xmlFeuille, 'utf8') });
+	});
+
 	const classeur = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${encoderXml(nomFeuille)}" sheetId="1" r:id="rId1"/></sheets></workbook>`;
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${balisesFeuilles.join('')}</sheets></workbook>`;
 
 	const relsClasseur = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`;
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relationsFeuilles.join('')}</Relationships>`;
 
 	const relsRacine = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
 
 	const types = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`;
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${overrides.join('')}</Types>`;
 
 	return ecrireZip([
 		{ nom: '[Content_Types].xml', contenu: Buffer.from(types, 'utf8') },
 		{ nom: '_rels/.rels', contenu: Buffer.from(relsRacine, 'utf8') },
 		{ nom: 'xl/workbook.xml', contenu: Buffer.from(classeur, 'utf8') },
 		{ nom: 'xl/_rels/workbook.xml.rels', contenu: Buffer.from(relsClasseur, 'utf8') },
-		{ nom: 'xl/worksheets/sheet1.xml', contenu: Buffer.from(feuille, 'utf8') }
+		...fichiers
 	]);
+}
+
+/** Construit un classeur XLSX à une feuille à partir de lignes de texte. */
+export function ecrireXlsx(
+	entetes: string[],
+	lignes: (string | number | null)[][],
+	nomFeuille = 'Eleves'
+): Buffer {
+	return ecrireXlsxFeuilles([{ nom: nomFeuille, entetes, lignes }]);
 }
 
 /* ------------------------------------------------------------------ */

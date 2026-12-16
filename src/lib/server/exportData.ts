@@ -9,7 +9,7 @@
 
 import { prisma } from './prisma';
 import { COLONNES } from './eleveImport';
-import { ecrireCsv, ecrireXlsx } from './tableur';
+import { ecrireCsv, ecrireXlsx, ecrireXlsxFeuilles, type FeuilleAEcrire } from './tableur';
 import { chargerElevesExport } from './eleveExport';
 import { formatClasseNom } from '$lib/utils';
 
@@ -57,144 +57,140 @@ export const EXPORTS: DefinitionExport[] = [
 	{
 		id: 'eleves',
 		titre: 'Élèves',
-		description:
-			'Fiche complète de tous les élèves (identité, contacts, adresse, parents, classe).',
+		description: 'Fiches complètes des élèves',
 		groupe: 'Scolarité',
 		parClasse: true
 	},
 	{
 		id: 'classes',
 		titre: 'Classes',
-		description: 'Liste des classes de l’année : niveau, série, effectif, titulaire.',
+		description: 'Classes, effectifs et titulaires',
 		groupe: 'Scolarité',
 		parClasse: false
 	},
 	{
 		id: 'resultats',
 		titre: 'Résultats & délibérations',
-		description:
-			'Résultat de fin d’année de chaque élève (admis, ajourné, en attente) et série attribuée.',
+		description: 'Résultats de fin d’année',
 		groupe: 'Scolarité',
 		parClasse: true
 	},
 	{
 		id: 'notes',
 		titre: 'Notes',
-		description:
-			'Toutes les notes saisies : classe, élève, matière, examen, sous-examen, coefficient.',
+		description: 'Notes par classe et matière',
 		groupe: 'Scolarité',
 		parClasse: true
 	},
 	{
 		id: 'matieres',
 		titre: 'Matières',
-		description: 'Catalogue des matières de l’année scolaire.',
+		description: 'Catalogue des matières',
 		groupe: 'Scolarité',
 		parClasse: false
 	},
 	{
 		id: 'cours',
 		titre: 'Cours',
-		description:
-			'Cours par classe : matière, enseignant, coefficient, nombre de notes et de séances.',
+		description: 'Cours, enseignants et coefficients',
 		groupe: 'Scolarité',
 		parClasse: true
 	},
 	{
 		id: 'absences',
 		titre: 'Absences des élèves',
-		description: 'Absences enregistrées avec date, justificatif et motif.',
+		description: 'Absences avec justificatif',
 		groupe: 'Vie scolaire',
 		parClasse: true
 	},
 	{
 		id: 'retards',
 		titre: 'Retards des élèves',
-		description: 'Retards enregistrés avec date, durée, justificatif et motif.',
+		description: 'Retards avec durée et motif',
 		groupe: 'Vie scolaire',
 		parClasse: true
 	},
 	{
 		id: 'incidents',
 		titre: 'Incidents',
-		description: 'Incidents signalés : date, type, message et auteur.',
+		description: 'Incidents signalés',
 		groupe: 'Vie scolaire',
 		parClasse: true
 	},
 	{
 		id: 'rapports',
 		titre: 'Rapports de surveillance',
-		description: 'Rapports d’absence / retard rédigés par la surveillance.',
+		description: 'Rapports de surveillance',
 		groupe: 'Vie scolaire',
 		parClasse: true
 	},
 	{
 		id: 'presences',
 		titre: 'Présences par séance',
-		description: 'Pointage de chaque élève à chaque séance de cours.',
+		description: 'Pointage par séance',
 		groupe: 'Vie scolaire',
 		parClasse: true
 	},
 	{
 		id: 'enseignants',
 		titre: 'Enseignants',
-		description: 'Liste des enseignants : coordonnées, matières, classes, statistiques.',
+		description: 'Enseignants et statistiques',
 		groupe: 'Personnel & comptes',
 		parClasse: false
 	},
 	{
 		id: 'surveillants',
 		titre: 'Surveillants',
-		description: 'Liste des surveillants : coordonnées, poste, statistiques.',
+		description: 'Surveillants et statistiques',
 		groupe: 'Personnel & comptes',
 		parClasse: false
 	},
 	{
 		id: 'personnels',
 		titre: 'Personnels',
-		description: 'Liste du personnel administratif et technique.',
+		description: 'Personnel administratif et technique',
 		groupe: 'Personnel & comptes',
 		parClasse: false
 	},
 	{
 		id: 'comptes',
 		titre: 'Comptes utilisateurs',
-		description: 'Matricules, rôles et statuts des comptes (sans mot de passe).',
+		description: 'Comptes, rôles et statuts',
 		groupe: 'Personnel & comptes',
 		parClasse: false
 	},
 	{
 		id: 'pointages',
 		titre: 'Pointages des cours',
-		description: 'Heures prévues / effectuées / manquées par cours et enseignant.',
+		description: 'Heures prévues / effectuées',
 		groupe: 'Personnel & comptes',
 		parClasse: true
 	},
 	{
 		id: 'absencesProf',
 		titre: 'Absences des enseignants',
-		description: 'Absences d’enseignants avec cours, classe et motif.',
+		description: 'Absences des enseignants',
 		groupe: 'Personnel & comptes',
 		parClasse: true
 	},
 	{
 		id: 'edt',
 		titre: 'Emplois du temps',
-		description: 'Créneaux de l’emploi du temps : classe, jour, heures, matière, salle.',
+		description: 'Emplois du temps',
 		groupe: 'Organisation',
 		parClasse: true
 	},
 	{
 		id: 'salles',
 		titre: 'Salles',
-		description: 'Liste des salles avec numéro, capacité et disponibilité.',
+		description: 'Salles et capacités',
 		groupe: 'Organisation',
 		parClasse: false
 	},
 	{
 		id: 'activites',
 		titre: 'Journal d’activité',
-		description: 'Historique des actions utilisateurs (date, compte, action, description).',
+		description: 'Historique des actions',
 		groupe: 'Système',
 		parClasse: false
 	}
@@ -958,4 +954,38 @@ export function construireFichier(
 	}
 	const nomFeuille = titre.slice(0, 31);
 	return ecrireXlsx(donnees.entetes, donnees.lignes, nomFeuille);
+}
+
+/** Charge tous les exports de l'année dans un classeur Excel multi-feuilles. */
+export async function chargerClasseurComplet(options: {
+	anneeId: string;
+	classeId?: string | null;
+}): Promise<FeuilleAEcrire[]> {
+	const resultats = await Promise.all(
+		EXPORTS.map(async (definition) => ({
+			definition,
+			donnees: await chargerExport(definition.id, {
+				anneeId: options.anneeId,
+				classeId: definition.parClasse ? (options.classeId ?? null) : null
+			})
+		}))
+	);
+	return resultats.map(({ definition, donnees }) => ({
+		nom: definition.titre,
+		entetes: donnees.entetes,
+		lignes: donnees.lignes
+	}));
+}
+
+/** Écrit le classeur complet (toutes les feuilles d'export). */
+export function construireClasseurComplet(feuilles: FeuilleAEcrire[]): Buffer {
+	return ecrireXlsxFeuilles(feuilles);
+}
+
+export function nomFichierComplet(libelleClasse: string | null, annee: string): string {
+	const parties = ['donnees'];
+	const slugClasse = libelleClasse ? libreSlug(libelleClasse) : '';
+	if (slugClasse) parties.push(slugClasse);
+	parties.push(libreSlug(annee));
+	return `${parties.join('-')}.xlsx`;
 }

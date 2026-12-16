@@ -97,7 +97,6 @@ export const COLONNES: DefinitionColonne[] = [
 		champ: 'prenom',
 		entete: 'Prenom(s)',
 		exemple: 'Jean',
-		obligatoire: true,
 		synonymes: ['prenom', 'prenoms', 'prenom s', 'prenom eleve']
 	},
 	{
@@ -737,7 +736,7 @@ export function preparerLignes(
 			return;
 		}
 		if (!nom) erreurs.push('Nom manquant');
-		if (!prenom) erreurs.push('Prénom(s) manquant');
+		if (!prenom) avertissements.push('Prénom absent → vide');
 
 		// Date de naissance : obligatoire en base → valeur par défaut.
 		const dateTexte = lire(cellules, 'dateNaissance');

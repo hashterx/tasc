@@ -72,10 +72,6 @@
 					style="animation: import-glisse 1.3s ease-in-out infinite"
 				></div>
 			</div>
-
-			<p class="mt-4 text-[11px] leading-relaxed text-muted-foreground">
-				Ne fermez pas cette page : les élèves sont ajoutés un par un et rattachés à leur classe.
-			</p>
 		</div>
 	</div>
 {/if}
