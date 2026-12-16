@@ -32,6 +32,7 @@
 	import { PageHeader } from '$lib/components/ui/page-header';
 	import { PageSection } from '$lib/components/ui/page-section';
 	import { EmptyState } from '$lib/components/ui/empty-state';
+	import { Upload } from '@lucide/svelte/icons';
 
 	const { data }: PageProps = $props();
 
@@ -121,10 +122,15 @@
 	<div class="flex-1 overflow-y-auto">
 		<PageHeader
 			title="Enseignants"
-			description={listFiltered.length === 0 ? 'Aucun enseignant enregistré' : `${listFiltered.length} enseignant${listFiltered.length > 1 ? 's' : ''}`}
+			description={listFiltered.length === 0
+				? 'Aucun enseignant enregistré'
+				: `${listFiltered.length} enseignant${listFiltered.length > 1 ? 's' : ''}`}
 			icon={UserCog}
 		>
-			{#snippet actions()}
+			{#snippet children()}
+				<Button variant="outline" size="sm" href="/enseignant/importer" class="gap-1.5">
+					<Upload class="size-3.5" /> Importer
+				</Button>
 				<Button
 					class="h-9 gap-2 rounded-lg px-5 text-sm font-medium"
 					onclick={() => {
@@ -166,7 +172,10 @@
 				<div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
 					{#each listFiltered as prof, i (i)}
 						{@const ev = evaluationDe(prof.id)}
-						<div class="animate-slide-up opacity-0" style="animation-delay: {Math.min(i * 50, 400)}ms">
+						<div
+							class="animate-slide-up opacity-0"
+							style="animation-delay: {Math.min(i * 50, 400)}ms"
+						>
 							<PersonCard
 								personne={prof}
 								role="ENSEIGNANT"
