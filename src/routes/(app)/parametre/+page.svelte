@@ -12,12 +12,19 @@
 	import { Settings, Shield, CalendarRange, Plus, Check, Ban, Lock, KeyRound, Trash2 } from '@lucide/svelte/icons';
 	import { loadingForm } from '$lib/actions/loadingForm';
 	import type { PageProps } from './$types';
+	import { PageHeader } from '$lib/components/ui/page-header';
+	import { PageSection } from '$lib/components/ui/page-section';
+	import { EmptyState } from '$lib/components/ui/empty-state';
+	import ConfirmDeleteDialog from '$lib/components/user/ConfirmDeleteDialog.svelte';
 
 	const { data, form }: PageProps = $props();
 
 	let searchCompte = $state('');
 	let nouvelleAnnee = $state('');
 	let nouveauSeuil = $state('3');
+
+	let supprimerAnneeOpen = $state(false);
+	let anneeASupprimer = $state<{ id: string; nom: string } | null>(null);
 
 	const demandesEnAttente = $derived(data.demandesReset.filter((d) => !d.done));
 
@@ -63,6 +70,34 @@
 	}
 	function supprimerCondition(serie: string, idx: number) {
 		conditionsParSerie[serie] = (conditionsParSerie[serie] ?? []).filter((_, i) => i !== idx);
+	}
+
+	function demanderSuppressionAnnee(id: string, nom: string) {
+		anneeASupprimer = { id, nom };
+		supprimerAnneeOpen = true;
+	}
+
+	async function confirmerSuppressionAnnee() {
+		if (!anneeASupprimer) return;
+		const formData = new FormData();
+		formData.append('id', anneeASupprimer.id);
+		try {
+			const res = await fetch('?/supprimerAnnee', {
+				method: 'POST',
+				body: formData,
+				credentials: 'same-origin'
+			});
+			if (res.ok) {
+				supprimerAnneeOpen = false;
+				anneeASupprimer = null;
+				window.location.reload();
+			} else {
+				const result = await res.json().catch(() => ({}));
+				alert(result.error || 'Erreur lors de la suppression');
+			}
+		} catch (e) {
+			alert('Erreur lors de la suppression');
+		}
 	}
 
 	// Sérialise les règles (séries ayant au moins une condition complète) pour l'envoi.
@@ -493,6 +528,13 @@
 													Sélectionner
 												</Button>
 											</form>
+											<button
+												type="button"
+												onclick={() => demanderSuppressionAnnee(annee.id, annee.nom)}
+												class="text-xs text-destructive hover:underline ml-2"
+											>
+												Supprimer
+											</button>
 										{/if}
 									</Table.Cell>
 								</Table.Row>
@@ -550,6 +592,16 @@
 					</AlertDialog.Content>
 				</AlertDialog.Root>
 			</Card>
+
+			<ConfirmDeleteDialog
+				bind:open={supprimerAnneeOpen}
+				title="Supprimer l'année scolaire"
+				description={anneeASupprimer
+					? `Êtes-vous sûr de vouloir supprimer l'année scolaire « ${anneeASupprimer.nom} » et toutes ses données (classes, cours, élèves, notes, absences, retards, incidents, examens, etc.) ? Cette action est irréversible.`
+					: ''}
+				confirmLabel="Supprimer définitivement"
+				onConfirm={confirmerSuppressionAnnee}
+			/>
 		</div>
 	</div>
 </div>

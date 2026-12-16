@@ -453,5 +453,65 @@ export const actions: Actions = {
 		}
 
 		return { resetSuccess: true, matricule: compte.matricule, nouveauMdp };
+	},
+
+	supprimerAnnee: async ({ request, locals }) => {
+		if (!hasAdminPower(locals.user)) {
+			return fail(403, { error: 'Réservé à l’administrateur' });
+		}
+
+		const data = await request.formData();
+		const id = data.get('id') as string;
+
+		if (!id) return fail(400, { error: 'ID requis' });
+
+		const anneeActive = await getActiveAnneeScolaire();
+		if (anneeActive?.id === id) {
+			return fail(400, { error: 'Impossible de supprimer l’année scolaire active' });
+		}
+
+		const annee = await prisma.anneeScolaire.findUnique({ where: { id } });
+		if (!annee) {
+			return fail(404, { error: 'Année scolaire introuvable' });
+		}
+
+		const nomAnnee = annee.nom;
+
+		try {
+			await prisma.$transaction(async (tx) => {
+				// Nettoyer les données orphelines liées à l'année avant suppression en cascade
+				await tx.note.deleteMany({ where: { cours: { anneeId: id } } });
+				await tx.absence.deleteMany({ where: { inscription: { anneeId: id } } });
+				await tx.retard.deleteMany({ where: { inscription: { anneeId: id } } });
+				await tx.presenceEleve.deleteMany({ where: { inscription: { anneeId: id } } });
+				await tx.incident.deleteMany({ where: { anneeId: id } });
+				await tx.rapport.deleteMany({ where: { anneeId: id } });
+				await tx.pointage.deleteMany({ where: { anneeId: id } });
+				await tx.absenceProf.deleteMany({ where: { anneeId: id } });
+				await tx.seanceCours.deleteMany({ where: { anneeId: id } });
+
+				// Supprimer les modèles directement liés à l'année (cascade gérée par Prisma)
+				await tx.classe.deleteMany({ where: { anneeId: id } });
+				await tx.cours.deleteMany({ where: { anneeId: id } });
+				await tx.matiere.deleteMany({ where: { anneeId: id } });
+				await tx.examen.deleteMany({ where: { anneeId: id } });
+				await tx.inscription.deleteMany({ where: { anneeId: id } });
+				await tx.emploiDuTemps.deleteMany({ where: { anneeId: id } });
+
+				// Supprimer l'année elle-même
+				await tx.anneeScolaire.delete({ where: { id } });
+			});
+
+			broadcastRealtime({ entity: 'annee', action: 'delete', id, scope: 'ADMIN' });
+			logActivity(
+				locals.user,
+				'suppression_annee_scolaire',
+				`Suppression de l'année scolaire ${nomAnnee} et de toutes ses données`
+			).catch(() => {});
+
+			return { success: true, nom: nomAnnee };
+		} catch (e) {
+			return fail(500, { error: 'Erreur lors de la suppression de l’année scolaire' });
+		}
 	}
 };
