@@ -4,12 +4,13 @@
 	import LoadingOverlay from '$lib/components/ui/loading-overlay/loading-overlay.svelte';
 	import { chargement, demarrerChargement, terminerChargement } from '$lib/stores/chargement';
 
-	const DELAI_NAVIGATION = 120;
+	const DELAI_NAVIGATION = 0;
 
 	let navigationVisible = $state(false);
 
-	// On affiche l'overlay au bout d'un court délai pour éviter un flash
-	// désagréable lors des navigations instantanées.
+	// On affiche l'overlay immédiatement à la navigation pour que
+	// l'utilisateur ne se retrouve jamais devant une page vide pendant
+	// le chargement des données côté serveur.
 	$effect(() => {
 		if (!$navigating) return;
 		const timer = setTimeout(() => {
