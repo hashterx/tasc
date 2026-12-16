@@ -4,7 +4,6 @@ import {
 	analyserEntetes,
 	analyserNomClasse,
 	cleClasse,
-	DEFAUT_DATE_NAISSANCE,
 	indexerClasses,
 	parserDate,
 	parserSexe,
@@ -102,19 +101,20 @@ describe('conversions', () => {
 
 describe('preparerLignes', () => {
 	const classes = [{ id: 'c1', niveau: 0, nom: 'A' }];
+	const entetesBase = 'Nom;Prenom(s);Date de naissance;Sexe';
 
-	it('applique les valeurs par défaut aux données absentes ou invalides', () => {
+	it('applique les valeurs par défaut aux données facultatives invalides', () => {
 		const tableur = lireTableur(
 			'eleves.csv',
 			Buffer.from(
-				'\uFEFFNom;Prenom(s);Date de naissance;Sexe;Classe;Telephone;Email\nRAKOTO;Jean;date-fausse;inconnu;2nde A;abc;pas-un-email\n',
+				`${entetesBase};Classe;Telephone;Email\nRAKOTO;Jean;2010-05-12;M;2nde A;abc;pas-un-email\n`,
 				'utf8'
 			)
 		);
 		const [ligne] = preparerLignes(tableur, { classes });
 		expect(ligne.erreurs).toEqual([]);
-		expect(ligne.donnees.dateNaissance.toISOString().slice(0, 10)).toBe(DEFAUT_DATE_NAISSANCE);
-		expect(ligne.donnees.sexe).toBeNull();
+		expect(ligne.donnees.dateNaissance.toISOString().slice(0, 10)).toBe('2010-05-12');
+		expect(ligne.donnees.sexe).toBe('M');
 		expect(ligne.donnees.phone).toBe('');
 		expect(ligne.donnees.email).toBe('');
 		expect(ligne.donnees.domicile).toBe('');
@@ -124,10 +124,78 @@ describe('preparerLignes', () => {
 		expect(ligne.avertissements.length).toBeGreaterThan(0);
 	});
 
+	it('rejette les champs obligatoires manquants ou invalides', () => {
+		const tableur = lireTableur(
+			'eleves.csv',
+			Buffer.from(
+				'Nom;Prenom(s);Date de naissance;Sexe;Lieu de naissance;Domicile;Fokontany;Commune de residence;Nom du pere;Prenom du pere\nRAKOTO;Jean;;inconnu;;;;;;\n',
+				'utf8'
+			)
+		);
+		const [ligne] = preparerLignes(tableur, { classes });
+		expect(ligne.erreurs).toEqual(
+			expect.arrayContaining([
+				'Date de naissance manquante',
+				'Sexe « inconnu » non reconnu (attendu : M ou F)',
+				'Lieu de naissance manquant',
+				'Adresse (domicile) manquante',
+				'Fokontany manquant',
+				'Commune de résidence manquante',
+				'Responsable manquant (père, mère ou tuteur)'
+			])
+		);
+	});
+
+	it('rejette une date illisible et un sexe absent', () => {
+		const tableur = lireTableur(
+			'eleves.csv',
+			Buffer.from(`${entetesBase}\nRAKOTO;Jean;date-fausse;\nZAFY;Hery;2010-05-12;M\n`, 'utf8')
+		);
+		const [invalide, valide] = preparerLignes(tableur, { classes });
+		expect(invalide.erreurs).toEqual(
+			expect.arrayContaining(['Date de naissance invalide : « date-fausse »', 'Sexe manquant'])
+		);
+		expect(valide.erreurs).toEqual([]);
+	});
+
+	it('exige les paires nom/prénom des responsables quand les deux colonnes existent', () => {
+		const tableur = lireTableur(
+			'eleves.csv',
+			Buffer.from(
+				`${entetesBase};Nom du pere;Prenom du pere\nRAKOTO;Jean;2010-05-12;M;PERE;\n`,
+				'utf8'
+			)
+		);
+		const [ligne] = preparerLignes(tableur, { classes });
+		expect(ligne.erreurs).toContain('Prénom du père manquant');
+	});
+
+	it('utilise l’adresse des parents si le domicile de l’élève est vide', () => {
+		const tableur = lireTableur(
+			'eleves.csv',
+			Buffer.from(
+				`${entetesBase};Domicile;Adresse des parents\nRAKOTO;Jean;2010-05-12;M;;Lot 4 Ambohipo\n`,
+				'utf8'
+			)
+		);
+		const [ligne] = preparerLignes(tableur, { classes });
+		expect(ligne.erreurs).toEqual([]);
+		expect(ligne.donnees.domicile).toBe('Lot 4 Ambohipo');
+	});
+
+	it('tolère les colonnes obligatoires absentes du fichier (hors sexe et date)', () => {
+		const tableur = lireTableur(
+			'eleves.csv',
+			Buffer.from(`${entetesBase}\nRAKOTO;Jean;2010-05-12;F\n`, 'utf8')
+		);
+		const [ligne] = preparerLignes(tableur, { classes });
+		expect(ligne.erreurs).toEqual([]);
+	});
+
 	it('rejette une ligne sans nom et ignore les lignes vides', () => {
 		const tableur = lireTableur(
 			'eleves.csv',
-			Buffer.from('Nom;Prenom\n;Jean\n;\nRAKOTO;Jean\n', 'utf8')
+			Buffer.from(`${entetesBase}\n;Jean;2010-05-12;F\n;\nRAKOTO;Jean;2010-05-12;F\n`, 'utf8')
 		);
 		const lignes = preparerLignes(tableur, { classes });
 		expect(lignes).toHaveLength(2);
@@ -138,7 +206,7 @@ describe('preparerLignes', () => {
 	it('accepte un élève sans prénom (prénom laissé vide)', () => {
 		const tableur = lireTableur(
 			'eleves.csv',
-			Buffer.from('Nom;Prenom\nRAKOTO;\nRANDRIA;\n', 'utf8')
+			Buffer.from(`${entetesBase}\nRAKOTO;;2010-05-12;M\nRANDRIA;;2010-05-12;F\n`, 'utf8')
 		);
 		const lignes = preparerLignes(tableur, { classes });
 		expect(lignes).toHaveLength(2);
@@ -151,16 +219,20 @@ describe('preparerLignes', () => {
 	});
 
 	it('accepte un fichier sans colonne prénom', () => {
-		const tableur = lireTableur('eleves.csv', Buffer.from('Nom\nRAKOTO\n', 'utf8'));
+		const tableur = lireTableur(
+			'eleves.csv',
+			Buffer.from('Nom;Date de naissance;Sexe\nRAKOTO;2010-05-12;M\n', 'utf8')
+		);
 		const [ligne] = preparerLignes(tableur, { classes });
 		expect(ligne.erreurs).toEqual([]);
 		expect(ligne.donnees.name).toBe('RAKOTO');
 		expect(ligne.donnees.lastname).toBe('');
 	});
+
 	it('impose la classe passée en option', () => {
 		const tableur = lireTableur(
 			'eleves.csv',
-			Buffer.from('Nom;Prenom;Classe\nRAKOTO;Jean;Inconnue\n', 'utf8')
+			Buffer.from(`${entetesBase};Classe\nRAKOTO;Jean;2010-05-12;M;Inconnue\n`, 'utf8')
 		);
 		const [ligne] = preparerLignes(tableur, { classes, classeIdForcee: 'c1' });
 		expect(ligne.classeId).toBe('c1');
@@ -224,9 +296,19 @@ describe('fichier réel static/eleve.xlsx', () => {
 		const coquille = lignes.find((l) => l.donnees.im === '4168');
 		expect(coquille?.donnees.dateNaissance.toISOString().slice(0, 10)).toBe('2011-07-05');
 
-		// Ligne avec date illisible → date par défaut + avertissement.
-		const illisible = lignes.find((l) => l.nom === 'ZAFIARIMANGA' || l.donnees.im === '3442');
+		// Ligne avec date illisible → rejet avec message explicite (plus de date par défaut).
+		const illisible = lignes.find((l) =>
+			l.erreurs.some((e) => e.includes('Date de naissance invalide'))
+		);
 		expect(illisible).toBeDefined();
+
+		// Adresse de l'élève vide → repli sur l'adresse des parents.
+		const repliAdresse = lignes.find((l) => l.ligne === 75);
+		expect(repliAdresse?.erreurs).toEqual([]);
+		expect(repliAdresse?.donnees.domicile).toBe('VL 107 Ter Ampahibato');
+
+		// Lignes réellement incomplètes (adresse, lieu ou date) : rejetées.
+		expect(lignes.filter((l) => l.erreurs.length > 0).length).toBe(13);
 
 		// Aucun rejet lié à une situation inconnue : PD/TR-P/TF sont ramenés.
 		expect(lignes.some((l) => l.donnees.situation === 'DP')).toBe(true);
@@ -236,5 +318,11 @@ describe('fichier réel static/eleve.xlsx', () => {
 		expect(sansPrenom.length).toBeGreaterThan(0);
 		expect(sansPrenom.every((l) => l.erreurs.length === 0)).toBe(true);
 		expect(sansPrenom.some((l) => l.avertissements.includes('Prénom absent → vide'))).toBe(true);
+
+		// La seconde feuille, sans colonnes d'adresse ni de responsable, reste importable.
+		const feuille2 = lireClasseur('eleve.xlsx', buf)[1];
+		const lignes2 = preparerLignes(feuille2.tableur, { classes }, feuille2.nom);
+		expect(lignes2.length).toBe(44);
+		expect(lignes2.every((l) => l.erreurs.length === 0)).toBe(true);
 	});
 });

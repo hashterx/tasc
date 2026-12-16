@@ -278,6 +278,11 @@
 						</p>
 					{/if}
 
+					<p class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+						<Info class="size-3.5 shrink-0 text-primary" />
+						Obligatoires : nom, sexe, date et lieu de naissance, adresse, responsable
+					</p>
+
 					<!-- Options -->
 					<div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
 						<div class="grid gap-1">
@@ -509,6 +514,12 @@
 										{r.colonnes.ignorees.join(', ')}
 									</p>
 								{/if}
+								{#if r.colonnes.manquantes?.length}
+									<p>
+										<span class="text-foreground">Absentes :</span>
+										{r.colonnes.manquantes.join(', ')}
+									</p>
+								{/if}
 								{#if r.colonnes.inconnues.length > 0}
 									<p>
 										<span class="text-foreground">Inconnues :</span>
@@ -527,9 +538,9 @@
 					class="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium"
 				>
 					<Info class="size-4 text-primary" /> Colonnes reconnues
-					<span class="ml-auto text-xs font-normal text-muted-foreground"
-						>Seul le nom est obligatoire</span
-					>
+					<span class="ml-auto text-xs font-normal text-muted-foreground">
+						<span class="text-destructive">*</span> obligatoire · prénom facultatif
+					</span>
 					<ChevronDown
 						class="size-4 text-muted-foreground transition-transform group-open:rotate-180"
 					/>
@@ -548,7 +559,7 @@
 								<tr class="border-t border-border">
 									<td class="px-3 py-1.5 font-medium">
 										{c.entete}
-										{#if c.entete === 'Nom'}
+										{#if c.obligatoire}
 											<span class="text-destructive">*</span>
 										{/if}
 									</td>
@@ -559,7 +570,8 @@
 						</tbody>
 					</table>
 					<p class="border-t border-border px-3 py-2 text-[11px] text-muted-foreground">
-						Date absente : {data.defauts.dateNaissance} · Prénom absent : vide · IM absent : attribué
+						Champ obligatoire vide : ligne rejetée · colonne absente : tolérée · prénom ou IM absent
+						: complété
 					</p>
 				</div>
 			</details>

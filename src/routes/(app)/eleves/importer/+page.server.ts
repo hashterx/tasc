@@ -5,7 +5,6 @@ import { EXTENSIONS_ACCEPTEES, lireClasseur } from '$lib/server/tableur';
 import {
 	COLONNES,
 	TAILLE_MAX_FICHIER,
-	VALEURS_PAR_DEFAUT,
 	importerEleves,
 	type ModeDoublon
 } from '$lib/server/eleveImport';
@@ -28,7 +27,6 @@ export const load: PageServerLoad = async () => {
 			obligatoire: Boolean(c.obligatoire),
 			synonymes: c.synonymes.slice(0, 3)
 		})),
-		defauts: VALEURS_PAR_DEFAUT,
 		tailleMax: TAILLE_MAX_FICHIER,
 		extensions: EXTENSIONS_ACCEPTEES
 	};

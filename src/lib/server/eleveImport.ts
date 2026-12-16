@@ -110,6 +110,7 @@ export const COLONNES: DefinitionColonne[] = [
 		champ: 'lieuNaissance',
 		entete: 'Lieu de naissance',
 		exemple: 'Antananarivo',
+		obligatoire: true,
 		synonymes: ['lieu de naissance', 'lieu naissance', 'ville de naissance']
 	},
 	{
@@ -134,6 +135,7 @@ export const COLONNES: DefinitionColonne[] = [
 		champ: 'sexe',
 		entete: 'Sexe',
 		exemple: 'M',
+		obligatoire: true,
 		synonymes: ['sexe', 'genre', 'm f']
 	},
 	{
@@ -301,7 +303,10 @@ export const LIGNE_EXEMPLE = COLONNES.map((c) => c.exemple);
  * absente du fichier (« Adresse des parents » → domicile).
  */
 const COLONNES_SECONDAIRES: { champ: ChampImport; synonymes: string[] }[] = [
-	{ champ: 'domicile', synonymes: ['adresse des parents', 'adresse parentale'] }
+	{
+		champ: 'domicile',
+		synonymes: ['adresse des parents', 'adresse parentale', 'adresse du tuteur']
+	}
 ];
 
 /**
@@ -329,9 +334,7 @@ const COLONNES_IGNOREES = [
 	'type d handicap',
 	'type handicap',
 	'observation',
-	'observations',
-	'adresse du tuteur',
-	'adresse des parents'
+	'observations'
 ];
 
 /* Valeurs par défaut imposées par le schéma. */
@@ -400,6 +403,8 @@ const IGNOREES = new Set(COLONNES_IGNOREES.map((s) => normaliserTexte(s)));
 export type ColonnesDetectees = {
 	/** Index de colonne pour chaque champ reconnu. */
 	index: Partial<Record<ChampImport, number>>;
+	/** Colonnes de repli (ex. « Adresse des parents » pour le domicile). */
+	secondaires: Partial<Record<ChampImport, number[]>>;
 	/** En-têtes du fichier qui n'ont pas pu être associés. */
 	inconnues: string[];
 	/** En-têtes connus mais sans champ en base (profession, observation…). */
@@ -411,6 +416,7 @@ export type ColonnesDetectees = {
 export function analyserEntetes(entetes: string[]): ColonnesDetectees {
 	const index: Partial<Record<ChampImport, number>> = {};
 	const secondaires: { champ: ChampImport; position: number; entete: string }[] = [];
+	const secondairesIndex: Partial<Record<ChampImport, number[]>> = {};
 	const inconnues: string[] = [];
 	const ignorees: string[] = [];
 
@@ -440,14 +446,18 @@ export function analyserEntetes(entetes: string[]): ColonnesDetectees {
 		inconnues.push(brut);
 	});
 
-	// Les colonnes secondaires ne servent que si la colonne principale manque.
+	// Les colonnes secondaires servent de repli quand la principale est vide.
 	for (const secondaire of secondaires) {
-		if (index[secondaire.champ] === undefined) index[secondaire.champ] = secondaire.position;
-		else ignorees.push(secondaire.entete);
+		if (index[secondaire.champ] === undefined) {
+			index[secondaire.champ] = secondaire.position;
+		} else {
+			ignorees.push(secondaire.entete);
+			(secondairesIndex[secondaire.champ] ??= []).push(secondaire.position);
+		}
 	}
 
 	const manquants = COLONNES.filter((c) => index[c.champ] === undefined).map((c) => c.champ);
-	return { index, inconnues, ignorees, manquants };
+	return { index, secondaires: secondairesIndex, inconnues, ignorees, manquants };
 }
 
 /* ------------------------------------------------------------------ */
@@ -710,15 +720,29 @@ export function preparerLignes(
 	options: OptionsAnalyse,
 	feuille = ''
 ): LignePreparee[] {
-	const { index } = analyserEntetes(tableur.entetes);
+	const { index, secondaires } = analyserEntetes(tableur.entetes);
 	const indexClasses = indexerClasses(options.classes);
 	const parClasseForcee = options.classeIdForcee
 		? options.classes.find((c) => c.id === options.classeIdForcee)
 		: undefined;
 
+	const aColonne = (champ: ChampImport): boolean => index[champ] !== undefined;
+
+	const lirePosition = (cellules: string[], position: number): string =>
+		vider(cellules[position] ?? '');
+
 	const lire = (cellules: string[], champ: ChampImport): string => {
 		const position = index[champ];
-		return position === undefined ? '' : vider(cellules[position] ?? '');
+		return position === undefined ? '' : lirePosition(cellules, position);
+	};
+
+	/** Lit la première colonne de repli renseignée (ex. adresse des parents). */
+	const lireSecondaire = (cellules: string[], champ: ChampImport): string => {
+		for (const position of secondaires[champ] ?? []) {
+			const valeur = lirePosition(cellules, position);
+			if (valeur) return valeur;
+		}
+		return '';
 	};
 
 	const resultat: LignePreparee[] = [];
@@ -738,15 +762,13 @@ export function preparerLignes(
 		if (!nom) erreurs.push('Nom manquant');
 		if (!prenom) avertissements.push('Prénom absent → vide');
 
-		// Date de naissance : obligatoire en base → valeur par défaut.
+		// Date de naissance : obligatoire.
 		const dateTexte = lire(cellules, 'dateNaissance');
 		let dateNaissance = parserDate(dateTexte);
 		if (!dateNaissance) {
 			dateNaissance = new Date(`${DEFAUT_DATE_NAISSANCE}T00:00:00.000Z`);
-			avertissements.push(
-				dateTexte
-					? `Date « ${dateTexte} » illisible → ${DEFAUT_DATE_NAISSANCE}`
-					: `Date de naissance absente → ${DEFAUT_DATE_NAISSANCE}`
+			erreurs.push(
+				dateTexte ? `Date de naissance invalide : « ${dateTexte} »` : 'Date de naissance manquante'
 			);
 		}
 
@@ -763,9 +785,14 @@ export function preparerLignes(
 			}
 		}
 
-		const sexe = parserSexe(lire(cellules, 'sexe'));
-		if (!sexe && lire(cellules, 'sexe'))
-			avertissements.push(`Sexe « ${lire(cellules, 'sexe')} » non reconnu → vide`);
+		// Sexe : obligatoire (M ou F).
+		const sexeBrut = lire(cellules, 'sexe');
+		const sexe = parserSexe(sexeBrut);
+		if (!sexe) {
+			erreurs.push(
+				sexeBrut ? `Sexe « ${sexeBrut} » non reconnu (attendu : M ou F)` : 'Sexe manquant'
+			);
+		}
 
 		const telephoneBrut = lire(cellules, 'telephone');
 		const telephone = nettoyerTelephone(telephoneBrut);
@@ -784,6 +811,56 @@ export function preparerLignes(
 			if (brut && !propre)
 				avertissements.push(`Téléphone du ${libelle} « ${brut} » invalide → vide`);
 			telephones[champ] = propre || null;
+		}
+
+		// Champs obligatoires lorsqu'ils sont prévus par le fichier : une valeur
+		// vide est un rejet ; une colonne absente est simplement signalée.
+		const lieuNaissance = lire(cellules, 'lieuNaissance');
+		if (!lieuNaissance && aColonne('lieuNaissance')) erreurs.push('Lieu de naissance manquant');
+
+		const domicile = lire(cellules, 'domicile') || lireSecondaire(cellules, 'domicile');
+		const aColonneAdresse = aColonne('domicile') || (secondaires.domicile?.length ?? 0) > 0;
+		if (!domicile && aColonneAdresse) erreurs.push('Adresse (domicile) manquante');
+
+		const fokontany = lire(cellules, 'fokontany');
+		if (!fokontany && aColonne('fokontany')) erreurs.push('Fokontany manquant');
+
+		const commune = lire(cellules, 'commune');
+		if (!commune && aColonne('commune')) erreurs.push('Commune de résidence manquante');
+
+		const responsables = [
+			{
+				nom: lire(cellules, 'nomPere'),
+				prenom: lire(cellules, 'prenomPere'),
+				libelle: 'père',
+				nomChamp: 'nomPere' as const,
+				prenomChamp: 'prenomPere' as const
+			},
+			{
+				nom: lire(cellules, 'nomMere'),
+				prenom: lire(cellules, 'prenomMere'),
+				libelle: 'mère',
+				nomChamp: 'nomMere' as const,
+				prenomChamp: 'prenomMere' as const
+			},
+			{
+				nom: lire(cellules, 'nomTuteur'),
+				prenom: lire(cellules, 'prenomTuteur'),
+				libelle: 'tuteur',
+				nomChamp: 'nomTuteur' as const,
+				prenomChamp: 'prenomTuteur' as const
+			}
+		];
+		const aColonnesResponsable = responsables.some(
+			(r) => aColonne(r.nomChamp) || aColonne(r.prenomChamp)
+		);
+		for (const r of responsables) {
+			if (!aColonne(r.nomChamp) || !aColonne(r.prenomChamp)) continue;
+			if (r.nom && !r.prenom) erreurs.push(`Prénom du ${r.libelle} manquant`);
+			if (!r.nom && r.prenom) erreurs.push(`Nom du ${r.libelle} manquant`);
+		}
+		if (aColonnesResponsable && !responsables.some((r) => r.nom || r.prenom)) {
+			erreurs.push('Responsable manquant (père, mère ou tuteur)');
 		}
 
 		// Classe : imposée par l'interface, sinon colonne du fichier.
@@ -807,7 +884,7 @@ export function preparerLignes(
 		const im = lire(cellules, 'im');
 		if (!im) avertissements.push('IM absent → numéro attribué automatiquement');
 
-		const domicile = lire(cellules, 'domicile');
+		const [pere, mere, tuteur] = responsables;
 
 		resultat.push({
 			feuille,
@@ -824,10 +901,10 @@ export function preparerLignes(
 				email: emailSaisi,
 				phone: telephone,
 				domicile,
-				fokontany: lire(cellules, 'fokontany'),
-				commune: lire(cellules, 'commune'),
+				fokontany,
+				commune,
 				dateNaissance,
-				lieuNaissance: lire(cellules, 'lieuNaissance') || undefined,
+				lieuNaissance: lieuNaissance || undefined,
 				communeNaissance: lire(cellules, 'communeNaissance') || undefined,
 				regionNaissance: lire(cellules, 'regionNaissance') || undefined,
 				provinceNaissance: lire(cellules, 'provinceNaissance') || undefined,
@@ -838,14 +915,14 @@ export function preparerLignes(
 				sexe,
 				situation,
 				redoublant: situation === 'R' || situation === 'TR',
-				nomPere: lire(cellules, 'nomPere') || null,
-				prenomPere: lire(cellules, 'prenomPere') || null,
+				nomPere: pere.nom || null,
+				prenomPere: pere.prenom || null,
 				telephonePere: telephones.telephonePere ?? null,
-				nomMere: lire(cellules, 'nomMere') || null,
-				prenomMere: lire(cellules, 'prenomMere') || null,
+				nomMere: mere.nom || null,
+				prenomMere: mere.prenom || null,
 				telephoneMere: telephones.telephoneMere ?? null,
-				nomTuteur: lire(cellules, 'nomTuteur') || null,
-				prenomTuteur: lire(cellules, 'prenomTuteur') || null,
+				nomTuteur: tuteur.nom || null,
+				prenomTuteur: tuteur.prenom || null,
 				telephoneTuteur: telephones.telephoneTuteur ?? null
 			}
 		});
