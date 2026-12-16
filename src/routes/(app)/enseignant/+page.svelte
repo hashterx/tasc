@@ -29,12 +29,14 @@
 	import { UserCog, Plus, X } from '@lucide/svelte/icons';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import type { ActionResult } from '@sveltejs/kit';
+	import { PageHeader } from '$lib/components/ui/page-header';
+	import { PageSection } from '$lib/components/ui/page-section';
+	import { EmptyState } from '$lib/components/ui/empty-state';
 
 	const { data }: PageProps = $props();
 
 	let listProfesseur = $state(data.professeur);
 
-	// Évaluation /10 de chaque enseignant (année scolaire active).
 	type EvaluationProf = {
 		note: number;
 		noteAssiduite: number | null;
@@ -115,73 +117,56 @@
 	}
 </script>
 
-<main class="flex min-h-0 flex-1 flex-col bg-background text-foreground">
+<div class="flex min-h-0 flex-1 flex-col bg-background text-foreground">
 	<div class="flex-1 overflow-y-auto">
-		<div class="sticky top-0 z-10 border-b border-sidebar-border bg-background p-4 md:p-6">
-			<div class="space-y-4">
-				<div
-					class="animate-slide-down flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+		<PageHeader
+			title="Enseignants"
+			description={listFiltered.length === 0 ? 'Aucun enseignant enregistré' : `${listFiltered.length} enseignant${listFiltered.length > 1 ? 's' : ''}`}
+			icon={UserCog}
+		>
+			{#snippet actions()}
+				<Button
+					class="h-9 gap-2 rounded-lg px-5 text-sm font-medium"
+					onclick={() => {
+						resetForm();
+						dialogOpen = true;
+					}}
 				>
-					<div class="flex items-center gap-3">
-						<div class="flex size-10 items-center justify-center rounded-xl bg-primary/10">
-							<UserCog class="size-5 text-primary" />
-						</div>
-						<div>
-							<h1 class="text-xl font-bold tracking-tight">Enseignants</h1>
-							<p class="text-xs text-muted-foreground">
-								{listFiltered.length} enseignant{listFiltered.length > 1 ? 's' : ''}
-							</p>
-						</div>
-					</div>
-					<Button
-						class="h-9 gap-2 rounded-lg px-5 text-sm font-medium"
-						onclick={() => {
-							resetForm();
-							dialogOpen = true;
-						}}
-					>
-						<Plus class="size-3.5" />
-						Nouveau
-					</Button>
-				</div>
+					<Plus class="size-3.5" />
+					Nouveau
+				</Button>
+			{/snippet}
+		</PageHeader>
 
-				<Card class="animate-slide-up stagger-1 p-4 opacity-0">
-					<SearchInput bind:value={searchText} placeholder="Rechercher un professeur" />
-				</Card>
-			</div>
-		</div>
+		<PageSection padded>
+			<Card class="p-4">
+				<SearchInput bind:value={searchText} placeholder="Rechercher un professeur" />
+			</Card>
+		</PageSection>
 
-		<div class="p-4 md:p-6">
+		<PageSection padded>
 			{#if listProfesseur.length === 0}
-				<div
-					class="animate-fade-in flex flex-col items-center justify-center py-16 text-muted-foreground"
-				>
-					<UserCog class="size-12 text-muted-foreground/30" />
-					<p class="mt-4 text-sm font-medium">Aucun enseignant enregistré</p>
-					<p class="mt-1 text-xs">Ajoutez un enseignant pour commencer.</p>
-					<Button
-						class="mt-4"
-						variant="outline"
-						onclick={() => {
-							resetForm();
-							dialogOpen = true;
-						}}>Nouveau</Button
-					>
-				</div>
+				<EmptyState
+					icon={UserCog}
+					title="Aucun enseignant enregistré"
+					description="Ajoutez un enseignant pour commencer."
+					actionLabel="Nouveau"
+					onclick={() => {
+						resetForm();
+						dialogOpen = true;
+					}}
+				/>
 			{:else if listFiltered.length === 0}
-				<div class="flex flex-col items-center justify-center py-16 text-muted-foreground">
-					<UserCog class="size-12 text-muted-foreground/30" />
-					<p class="mt-4 text-sm font-medium">Aucun résultat</p>
-					<p class="mt-1 text-xs">Aucun enseignant ne correspond à votre recherche.</p>
-				</div>
+				<EmptyState
+					icon={UserCog}
+					title="Aucun résultat"
+					description="Aucun enseignant ne correspond à votre recherche."
+				/>
 			{:else}
 				<div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
 					{#each listFiltered as prof, i (i)}
 						{@const ev = evaluationDe(prof.id)}
-						<div
-							class="animate-slide-up opacity-0"
-							style="animation-delay: {Math.min(i * 50, 400)}ms"
-						>
+						<div class="animate-slide-up opacity-0" style="animation-delay: {Math.min(i * 50, 400)}ms">
 							<PersonCard
 								personne={prof}
 								role="ENSEIGNANT"
@@ -240,9 +225,9 @@
 					{/each}
 				</div>
 			{/if}
-		</div>
+		</PageSection>
 	</div>
-</main>
+</div>
 
 <Dialog.Root bind:open={dialogOpen}>
 	<Dialog.Content class="sm:max-w-106.25">
